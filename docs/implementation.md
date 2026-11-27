@@ -11,7 +11,8 @@ Updated 27 November 2026. Update this living record as code lands. Start with th
 | Personal sandbox transfer | Manually verified | Team exercised sign, initiate, BoC login and OTP, authorization-code exchange, and execute through `CPLT`. The code handoff was manual. |
 | Bank client and Entoli callback | Live sandbox verified | A browser-approved EUR 180 checkout returned OAuth state and a code, then reached `CPLT` and saved the bank reference. Use the literal registered URI in the authorize URL. |
 | Intent and quote fixtures, rules, and SQLite | Implemented, offline verified | Proposal intake, scoped read, deterministic classification, idempotency, and demo seed data. |
-| MCP and frontend | Planned | Connect to the proven REST flow. |
+| MCP adapter | Implemented, offline and stdio verified | `app/mcp_server/`: `propose_purchase` and `get_payment_status` with the agent credential. Not yet driven by Claude Code in a live session. |
+| Frontend | Planned | Connect to the proven REST flow. |
 | Jinius access | Unverified | Historical [integration findings](../notes/findings/jinius-findings.md). No dependency for personal checkout. |
 
 ## Two-person backend split
