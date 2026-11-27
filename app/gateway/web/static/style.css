@@ -120,6 +120,7 @@ button.ghost:hover { background: var(--raised); color: var(--ink); }
 button.small { height: 28px; padding: 0 12px; font-size: 13px; font-weight: 400; }
 button:disabled { opacity: .5; cursor: default; transform: none; }
 button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.brand:focus-visible, nav a:focus-visible { outline-offset: -2px; border-radius: 8px; }
 form { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 0 0 24px; box-shadow: var(--shadow); }
 /* an edit form opened inside a row uses the row's own padding */
 .card > .swap-in > form { margin: 0; padding: 4px 0; border: 0; border-radius: 0; box-shadow: none; }
