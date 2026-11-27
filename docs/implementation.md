@@ -12,7 +12,7 @@ Updated 27 November 2026. Update this living record as code lands. Start with th
 | Bank client and Entoli callback | Live sandbox verified | A browser-approved EUR 180 checkout returned OAuth state and a code, then reached `CPLT` and saved the bank reference. Use the literal registered URI in the authorize URL. |
 | Intent and quote fixtures, rules, and SQLite | Implemented, offline verified | Proposal intake, scoped read, deterministic classification, idempotency, and demo seed data. |
 | MCP adapter | Implemented, offline and stdio verified | `app/mcp_server/`: `list_invoices`, `read_invoice`, `propose_payment`, `get_payment_status`, legacy `propose_purchase`. Driven over real stdio in the browser check; not yet from Claude Desktop. |
-| Invoice Guard backend | Implemented, offline verified | Businesses, hashed agent tokens with revoke, suppliers, invoices and PDF hidden-text reading, shared scam list, nine checks, owner decisions, recheck at start-approval. See [invoice-guard.md](invoice-guard.md). |
+| Invoice Guard backend | Implemented, offline verified | Businesses, hashed agent tokens with revoke, suppliers, invoices and PDF hidden-text reading, shared scam list, deterministic invoice checks, owner decisions, recheck at start-approval. See [invoice-guard.md](invoice-guard.md). |
 | AI connector (remote MCP) | Implemented, verified over a public tunnel | `/mcp` on the same app, token in a header or the URL. `app/scripts/share.sh`, `app/Dockerfile`. Not yet tried from claude.ai. |
 | Owner web app | Implemented, browser verified with a MOCKED bank | `app/gateway/web/static`, served at `/app`. The BoC approval click-through for Invoice Guard payments is SANDBOX and not yet run. |
 | Jinius access | Unverified | Historical [integration findings](../notes/findings/jinius-findings.md). No dependency for personal checkout. |
@@ -49,6 +49,10 @@ app/
 Setup, commands, sample request, and environment names are in the [backend README](../app/README.md). Run `python -m pytest -q` from `app/` using Python 3.12.
 
 ## Verification recorded
+
+- Invoice review in the owner dashboard: 120 Python tests passed. Local browser checks covered numbered hidden and visible text findings, account and amount marks, zoom, links to earlier supplier invoices, and a duplicate link to a mocked original payment. The local demo used synthetic invoices with bank calls disabled.
+
+- Confirmed duplicate guard tested with a fake bank. Reuploads are blocked if the original invoice has a completed, pending, or uncertain bank attempt. Stale approvals are checked again, and only one reservation succeeds when reviews overlap. Failed or expired attempts allow a fresh proposal.
 
 - Owner UI motion pass (branch `feature/owner-ui-motion`, 2026-11-27): light theme only, page and row transitions, sliding nav highlight, skeleton loading, toast with success check, busy buttons, form error shake, live-change highlight on payments. Frontend files only; 103 backend tests still pass (Python 3.13). Checked by hand in a browser at desktop, 1024px and 375px widths with seeded demo data.
 - Invoice Guard: 95 tests pass offline (`python -m pytest -q` from `app/`, Python 3.12). A Playwright run in Chrome with the real MCP stdio server and a MOCKED bank covered: AI proposes six invoices, home shows 4 ready / 1 needs you / 1 blocked with the red hidden-text box, approve through the mocked bank to Paid with a reference, Nikos blocked by the shared list, tricked PDF upload, Greek toggle, revoke makes the next MCP call fail.

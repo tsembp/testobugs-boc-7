@@ -4,12 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Entoli</title>
+  <link rel="icon" type="image/svg+xml" href="entoli-icon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="style.css?v=design5">
+  <link rel="stylesheet" href="style.css?v=invoice-classification">
 </head>
 <body>
+  <!-- Remove the supplied wordmark's pale background at render time. -->
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+    <filter id="entoli-wordmark-alpha" color-interpolation-filters="sRGB">
+      <feColorMatrix in="SourceGraphic" type="matrix"
+        values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1 0 0 0 1"/>
+      <feComponentTransfer result="ink-mask">
+        <feFuncA type="linear" slope="1.4" intercept="-0.12"/>
+      </feComponentTransfer>
+      <feComposite in="SourceGraphic" in2="ink-mask" operator="in"/>
+    </filter>
+  </svg>
   <header id="top" hidden>
     <a class="brand" id="brand" href="#/home"></a>
     <nav id="nav"></nav>
@@ -23,6 +35,6 @@
   </header>
   <main id="view"></main>
   <div id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="app.js?v=design5"></script>
+  <script src="app.js?v=invoice-classification"></script>
 </body>
 </html>

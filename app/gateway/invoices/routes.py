@@ -1,12 +1,12 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from gateway.auth import Actor, require_actor, require_owner
 from gateway.fmt import eur, mask
-from gateway.invoices import pdf
+from gateway.invoices import pdf, preview
 from gateway.invoices.repository import InvoiceRepository, public
 
 router = APIRouter(prefix="/v1/invoices", tags=["invoices"])
@@ -99,6 +99,93 @@ def read_invoice(invoice_id: str, request: Request, actor: Annotated[Actor, Depe
     if invoice is None:
         raise HTTPException(404, "Invoice not found.")
     return public(invoice, full=True)
+
+
+@router.get("/{invoice_id}/review")
+def invoice_review(
+    invoice_id: str, request: Request, actor: Annotated[Actor, Depends(require_owner)],
+    proposal_id: str | None = None,
+) -> dict:
+    repo = request.app.state.invoices
+    invoice = repo.get(actor.owner_id, invoice_id)
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found.")
+    supplier = request.app.state.suppliers.match(actor.owner_id, invoice["supplier_id"], invoice["supplier_name"])
+    payment, duplicate, proposed = request.app.state.invoice_guard.review_evidence(actor.owner_id, invoice, proposal_id)
+    if proposal_id and payment is None:
+        raise HTTPException(404, "Payment not found for this invoice.")
+
+    fields = set()
+    codes = {reason["code"] for reason in payment["reasons"]} if payment else set()
+    if "SCAM_REPORTED" in codes:
+        fields.add("account")
+    if "UNUSUAL_AMOUNT" in codes:
+        fields.add("amount")
+    if supplier:
+        if invoice["account_id"] != supplier["account_id"]:
+            fields.add("account")
+        if invoice["bank_id"] != supplier["bank_id"]:
+            fields.add("bank")
+        usual = supplier["avg_amount_minor"]
+        if usual is not None and invoice["amount_minor"] > 2 * usual:
+            fields.add("amount")
+    if "DOESNT_MATCH_INVOICE" in codes:
+        if proposed["recipient_account_id"].strip() != invoice["account_id"].strip():
+            fields.add("account")
+        if proposed["amount_minor"] != invoice["amount_minor"]:
+            fields.add("amount")
+
+    page_review = {"page_count": 0, "truncated": False, "findings": []}
+    preview_unavailable = False
+    if path := repo.pdf_file(actor.owner_id, invoice_id):
+        try:
+            page_review = preview.review_pages(path, fields)
+        except pdf.UnreadablePdf:
+            preview_unavailable = True
+
+    findings = page_review["findings"]
+    found_kinds = {finding["kind"] for finding in findings}
+    fallback = {
+        "account": mask(invoice["account_id"]), "bank": invoice["bank_id"],
+        "amount": eur(invoice["amount_minor"]),
+    }
+    for kind in sorted(fields - found_kinds):
+        findings.append({"kind": kind, "text": fallback[kind], "page": None, "box": None})
+    if "hidden" not in found_kinds and invoice["hidden_text"]:
+        findings.append({"kind": "hidden", "text": invoice["hidden_text"][:600], "page": None, "box": None})
+    for field in ("supplier_name", "invoice_no", "bank_id", "account_id"):
+        if preview.suspicious_invoice_text(invoice[field]):
+            findings.append({"kind": "instruction", "text": invoice[field], "page": None, "box": None})
+    if "instruction" not in {finding["kind"] for finding in findings}:
+        lines = invoice["visible_text"].splitlines()
+        for line, following in zip(lines, lines[1:] + [""]):
+            if preview.suspicious_instruction(line) or preview.suspicious_instruction(f"{line} {following}"):
+                findings.append({"kind": "instruction", "text": f"{line} {following}".strip()[:600],
+                                 "page": None, "box": None})
+                break
+
+    return {
+        "invoice": public(invoice, full=False), "payment": payment, "duplicate": duplicate,
+        "supplier": {key: supplier[key] for key in ("name", "masked_account", "avg_amount_minor")} if supplier else None,
+        "history": repo.supplier_history(actor.owner_id, invoice, supplier["supplier_id"] if supplier else None),
+        "preview_unavailable": preview_unavailable, **page_review,
+    }
+
+
+@router.get("/{invoice_id}/pages/{page_number}")
+def invoice_page(
+    invoice_id: str, page_number: int, request: Request, actor: Annotated[Actor, Depends(require_owner)],
+) -> Response:
+    path = request.app.state.invoices.pdf_file(actor.owner_id, invoice_id)
+    if path is None:
+        raise HTTPException(404, "No PDF stored for this invoice.")
+    try:
+        image = preview.render_page(path, page_number)
+    except IndexError:
+        raise HTTPException(404, "Invoice page not found.") from None
+    except pdf.UnreadablePdf as error:
+        raise HTTPException(422, str(error)) from None
+    return Response(image, media_type="image/png")
 
 
 @router.get("/{invoice_id}/pdf")

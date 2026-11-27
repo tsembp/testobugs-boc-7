@@ -34,6 +34,12 @@ Open **http://localhost:8000** (not 127.0.0.1: the bank returns to `localhost`).
 
 Generate the demo PDFs alone with `python -m scripts.make_demo_invoices [folder]`.
 
+### Open the pre-seeded review demo
+
+From `app/`, run `.venv/bin/python -m scripts.review_demo` and open [the local dashboard](http://localhost:8772/app/) as **Maria’s Café**. Payments already includes a ready invoice, an amount hold with a linked earlier invoice, a visible-instruction hold, a hidden-text and changed-account block, and a blocked duplicate linked to a mock paid invoice. Open **Review findings** to see the marks on the invoice.
+
+The command starts a local server and creates a fresh synthetic database. The sample’s bank reference is mocked and bank calls are disabled. Pass `--port` to use another port or `--data-dir` to keep the data in a named, empty directory.
+
 ### Connect from claude.ai (no install)
 
 The app is also a remote MCP server at `/mcp`. Run the app with a free public address:
