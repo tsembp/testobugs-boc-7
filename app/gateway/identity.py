@@ -64,6 +64,19 @@ class Identity:
             )
         return self.get_agent(owner_id, agent_id), token
 
+    def provision_agent(self, owner_id: str, token: str, name: str = "Claude") -> None:
+        """Register a connector token chosen by the operator (host settings), so its URL survives restarts.
+
+        A switched-off connection stays off while the database lives; on a host whose disk is wiped on restart
+        it comes back, so remove the token from the host settings to cancel it for good."""
+        digest = _hash(token)
+        with session(self.db_path) as db:
+            db.execute(
+                "INSERT OR IGNORE INTO agents (agent_id, owner_id, name, token_hash, active, max_payment_minor, created_at)"
+                " VALUES (?, ?, ?, ?, 1, NULL, ?)",
+                ("agent_p_" + digest[:10], owner_id, name, digest, now_iso()),
+            )
+
     def get_agent(self, owner_id: str, agent_id: str) -> dict | None:
         with session(self.db_path) as db:
             row = db.execute(

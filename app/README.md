@@ -29,6 +29,7 @@ Open **http://localhost:8000** (not 127.0.0.1: the bank returns to `localhost`).
 | `ENTOLI_DB_PATH` | SQLite file. Uploaded and demo PDFs live in a `files` folder next to it. |
 | `ENTOLI_GATEWAY_URL`, `ENTOLI_AGENT_TOKEN` | Read by the local stdio MCP server only. |
 | `ENTOLI_PUBLIC_URL` | Public address shown in the connector panel. `scripts/share.sh` sets it. |
+| `ENTOLI_PROVISIONED_AGENTS` | JSON `{"eag_...": "<owner_id>"}`: fixed connector tokens that survive restarts (hosted copies). |
 | `ENTOLI_ALLOW_REMOTE_UI` | `1` lets non-localhost hosts reach the owner screens and REST API (real deployment only). |
 
 Generate the demo PDFs alone with `python -m scripts.make_demo_invoices [folder]`.
@@ -49,6 +50,32 @@ Open **http://localhost:8000** (the owner screens never leave your computer), go
 - Whether your Claude plan allows custom connectors is UNVERIFIED here: check Settings → Connectors.
 
 For permanent free hosting use the `Dockerfile` (Render, Hugging Face Spaces, Fly and similar): set `ENTOLI_OWNER_TOKENS` and `ENTOLI_PUBLIC_URL`. Data lives in `/tmp` and is lost on restart. The bank approval will not work there unless the host's address is a redirect URI registered with BoC, so run the bank step from localhost.
+
+### Host it permanently (connect the connector once)
+
+A tunnel needs your laptop on and gives a new address each run. A free host gives a fixed address, so you add the connector to claude.ai once. Not deployed on a real host yet: the image was built and run locally only.
+
+1. Make two secrets on your computer and keep them out of git:
+   ```sh
+   python3 -c "import secrets; print('eag_' + secrets.token_urlsafe(32))"   # the connector token
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))"            # the owner sign-in token
+   ```
+2. Create a free web service from this repo (for example Render: New, Web Service, pick the repo, **Root Directory `app`**, runtime Docker, Free instance) and set these environment variables on the host:
+
+   | Variable | Value |
+   |---|---|
+   | `ENTOLI_OWNER_TOKENS` | `{"<owner sign-in token>": "maria"}` (add `"<another>": "nikos"` for Nikos) |
+   | `ENTOLI_PROVISIONED_AGENTS` | `{"<connector token>": "maria"}`. This is the fixed token behind the connector URL. |
+   | `ENTOLI_SEED_DEMO` | `1` |
+   | `ENTOLI_PUBLIC_URL` | `https://<your host address>` |
+
+   Do **not** set `ENTOLI_DEMO_LOGIN` on a public host: anyone could sign in as a demo business. You sign in by pasting your owner token.
+3. In claude.ai add the connector once with `https://<your host address>/mcp/t/<connector token>`.
+
+Know the limits:
+- Free instances sleep after a while without traffic and the first request then takes a minute, which can time out in claude.ai. A free uptime pinger on `/health` every 5 minutes avoids that.
+- Data is not kept across restarts. Demo data is re-seeded and the fixed connector token is re-registered, but payments and any other connections are lost. To cancel the fixed connector for good, remove it from the host settings.
+- **The bank step is optional and UNVERIFIED there.** It needs the bank variables above, `BOC_REDIRECT_URI=https://<host>/v1/bank/callback`, and that same URL added under the sandbox portal's My apps, Edit app, OAuth Redirect URL. Only the localhost callback has been tested with BoC.
 
 ### Connect Claude Desktop (local)
 

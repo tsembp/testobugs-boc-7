@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -40,6 +41,25 @@ WEB_DIR = Path(__file__).parent / "web" / "static"
 
 def _env_flag(name: str) -> bool:
     return os.getenv(name, "").strip().lower() in {"1", "true", "yes"}
+
+
+AGENT_TOKEN_SHAPE = re.compile(r"eag_[A-Za-z0-9_-]{32,}")
+
+
+def _provisioned_agents_from_env() -> dict[str, str]:
+    """ENTOLI_PROVISIONED_AGENTS = {"eag_<32+ chars>": "<owner_id>"}: fixed connector tokens for a hosted copy."""
+    raw = os.getenv("ENTOLI_PROVISIONED_AGENTS")
+    if not raw:
+        return {}
+    try:
+        tokens = json.loads(raw)
+    except ValueError:
+        raise ValueError("ENTOLI_PROVISIONED_AGENTS must be a JSON object of {token: owner_id}.") from None
+    if not isinstance(tokens, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in tokens.items()):
+        raise ValueError("ENTOLI_PROVISIONED_AGENTS must be a JSON object of {token: owner_id}.")
+    if not all(AGENT_TOKEN_SHAPE.fullmatch(token) for token in tokens):
+        raise ValueError("Each provisioned token must look like eag_ followed by at least 32 URL-safe characters.")
+    return tokens
 
 
 def _owner_tokens_from_env() -> dict[str, str]:
@@ -86,6 +106,10 @@ def create_app(
     for configured_owner in identity.owner_tokens.values():
         if not identity.owner_exists(configured_owner):
             raise ValueError(f"ENTOLI_OWNER_TOKENS names an unknown business: {configured_owner}")
+    for connector_token, connector_owner in _provisioned_agents_from_env().items():
+        if not identity.owner_exists(connector_owner):
+            raise ValueError(f"ENTOLI_PROVISIONED_AGENTS names an unknown business: {connector_owner}")
+        identity.provision_agent(connector_owner, connector_token)
     demo_login = _env_flag("ENTOLI_DEMO_LOGIN") if demo_login is None else demo_login
     demo_tokens: dict[str, str] = {}
     if demo_login:  # hackathon only: lets the sign-in screen pick a demo business without pasting a token

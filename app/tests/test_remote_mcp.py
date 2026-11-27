@@ -132,3 +132,29 @@ def test_connector_cannot_pay_it_can_only_propose(live):
     _, token = new_token(live)
     tools = {t["name"] for t in rpc(live.base, "tools/list", path=f"/mcp/t/{token}").json()["result"]["tools"]}
     assert not any(word in name for name in tools for word in ("approve", "pay_", "execute", "release", "decision"))
+
+
+FIXED = "eag_" + "k" * 43  # test-only token
+
+
+def test_a_fixed_connector_token_survives_a_restart_and_can_be_switched_off(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setenv("ENTOLI_PROVISIONED_AGENTS", json.dumps({FIXED: "maria"}))
+    db = tmp_path / "p.sqlite3"
+    first = create_app(db_path=db, owner_tokens=TOKENS, seed_demo=True, flag_secret=b"s")
+    assert first.state.identity.resolve(FIXED).owner_id == "maria"
+    restarted = create_app(db_path=db, owner_tokens=TOKENS, seed_demo=True, flag_secret=b"s")  # same token, same DB
+    agent = restarted.state.identity.resolve(FIXED)
+    assert agent.agent_id is not None and len(restarted.state.identity.list_agents("maria")) == 1  # not duplicated
+    restarted.state.identity.revoke_agent("maria", agent.agent_id)
+    again = create_app(db_path=db, owner_tokens=TOKENS, seed_demo=True, flag_secret=b"s")
+    assert again.state.identity.resolve(FIXED) is None  # off stays off while the database lives
+    wiped = create_app(db_path=tmp_path / "new.sqlite3", owner_tokens=TOKENS, seed_demo=True, flag_secret=b"s")
+    assert wiped.state.identity.resolve(FIXED) is not None  # a wiped disk re-provisions it from the settings
+
+
+@pytest.mark.parametrize("value", ['not json', '["a"]', '{"eag_short": "maria"}', json_ := '{"%s": "nobody"}' % FIXED])
+def test_bad_provisioned_agent_settings_stop_the_app_from_starting(tmp_path, monkeypatch, value):
+    monkeypatch.setenv("ENTOLI_PROVISIONED_AGENTS", value)
+    with pytest.raises(ValueError):
+        create_app(db_path=tmp_path / "b.sqlite3", owner_tokens=TOKENS)
