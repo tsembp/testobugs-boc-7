@@ -8,6 +8,7 @@ the gateway's decision and status, plus the gateway's own reason messages.
 
 import hashlib
 import json
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote
 
@@ -113,8 +114,18 @@ def _default_key(*parts: Any) -> str:
 
 
 def create_server(
-    *, gateway_url: str, agent_token: str, transport: httpx.AsyncBaseTransport | None = None
+    *,
+    gateway_url: str,
+    agent_token: str | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+    token_provider: Callable[[], str | None] | None = None,
+    remote: bool = False,
 ) -> MCPServer:
+    """`agent_token` serves one fixed agent (stdio). `token_provider` serves many (remote HTTP): it is read on every call."""
+    provider = token_provider or (lambda: agent_token)
+    errors = dict(HTTP_ERRORS)
+    if remote:
+        errors[401] = "The connector was rejected or switched off. Ask the owner to check the AI connection in Entoli."
     server = MCPServer(
         "entoli",
         instructions=(
@@ -123,18 +134,20 @@ def create_server(
             "Report Entoli's decision and reasons to the customer as given."
         ),
     )
-    headers = {"Authorization": f"Bearer {agent_token}"}
 
     async def call(method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        token = provider()
+        if not token:
+            raise ToolError(errors[401])
         async with httpx.AsyncClient(
-            base_url=gateway_url, headers=headers, transport=transport, timeout=15.0
+            base_url=gateway_url, headers={"Authorization": f"Bearer {token}"}, transport=transport, timeout=15.0
         ) as client:
             try:
                 response = await client.request(method, path, **kwargs)
             except httpx.HTTPError as exc:
                 raise ToolError(f"Could not reach the Entoli gateway at {gateway_url} ({type(exc).__name__}).") from None
         if response.status_code >= 400:
-            message = HTTP_ERRORS.get(response.status_code, f"The gateway returned HTTP {response.status_code}.")
+            message = errors.get(response.status_code, f"The gateway returned HTTP {response.status_code}.")
             raise ToolError(message)
         return response.json()
 

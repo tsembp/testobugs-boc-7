@@ -10,6 +10,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp_server.server import create_server as create_mcp_server
 from pydantic import BaseModel
 
 from gateway import seed
@@ -26,6 +28,7 @@ from gateway.guard.scam import ScamList, load_flag_secret
 from gateway.identity import Identity
 from gateway.identity import router as identity_router
 from gateway.invoices.repository import InvoiceRepository
+from gateway.remote_mcp import CURRENT_TOKEN, PublicSurface, RemoteMcp
 from gateway.invoices.routes import router as invoice_router
 from gateway.purchases import PurchaseRepository
 from gateway.purchases.routes import router as proposal_router
@@ -63,6 +66,8 @@ def create_app(
     seed_demo: bool | None = None,
     demo_login: bool | None = None,
     flag_secret: bytes | None = None,
+    allow_remote_ui: bool | None = None,
+    public_url: str | None = None,
 ) -> FastAPI:
     path = Path(db_path or os.getenv("ENTOLI_DB_PATH", ".entoli/payments.sqlite3"))
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -109,6 +114,12 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        async with mcp_app.router.lifespan_context(mcp_app):
+            async with bank_lifespan(app):
+                yield
+
+    @asynccontextmanager
+    async def bank_lifespan(app: FastAPI):
         # The bank client needs only the bank settings. The hotel demo recipient is unrelated to it.
         if boc_client is None and all(bank_config.values()):
             callback = urlsplit(bank_config["redirect_uri"])
@@ -120,7 +131,17 @@ def create_app(
         else:
             yield
 
+    mcp_holder: dict = {}
+    mcp_server = create_mcp_server(
+        gateway_url="http://localhost", token_provider=CURRENT_TOKEN.get, remote=True,
+        transport=httpx.ASGITransport(app=lambda *a, **k: mcp_holder["app"](*a, **k)),
+    )
+    mcp_app = mcp_server.streamable_http_app(
+        streamable_http_path="/", stateless_http=True, json_response=True,
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    )
     app = FastAPI(title="Entoli", lifespan=lifespan)
+    mcp_holder["app"] = app
     app.state.boc_client = boc_client
     app.state.attempts = attempts
     app.state.purchases = purchases
@@ -131,6 +152,7 @@ def create_app(
     app.state.invoice_guard = guard
     app.state.scam = scam
     app.state.web_enabled = WEB_DIR.is_dir()
+    app.state.public_url = (public_url or os.getenv("ENTOLI_PUBLIC_URL") or "").rstrip("/") or None
     app.state.actor_tokens = tuple(
         (value.encode(), actor)
         for value, actor in (
@@ -157,6 +179,10 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.get("/v1/config", include_in_schema=False)
+    def config() -> dict:
+        return {"public_url": app.state.public_url}
+
     app.include_router(guard_router)  # before the legacy router: GET /v1/payments (list) lives here
     app.include_router(proposal_router)
     app.include_router(bank_router)
@@ -179,6 +205,13 @@ def create_app(
             if token is None:
                 raise HTTPException(404, "Unknown business.")
             return {"token": token, "owner_id": body.owner_id}
+
+    # Outermost last: the surface guard runs first, then the connector, then the normal routes.
+    app.add_middleware(RemoteMcp, mcp_app=mcp_app, identity=identity)
+    app.add_middleware(
+        PublicSurface,
+        allow_remote_ui=_env_flag("ENTOLI_ALLOW_REMOTE_UI") if allow_remote_ui is None else allow_remote_ui,
+    )
 
     if WEB_DIR.is_dir():
         @app.get("/", include_in_schema=False)

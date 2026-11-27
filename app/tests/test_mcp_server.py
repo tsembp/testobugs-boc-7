@@ -18,6 +18,7 @@ def gateway(tmp_path):
         owner_token="owner-token-for-tests",
         agent_token=AGENT_TOKEN,
         demo_recipient_account_id="sandbox-hotel-recipient",
+        allow_remote_ui=True,  # these tests call the app under the fake host name "gateway"
     )
 
 
@@ -113,7 +114,7 @@ def test_owner_credential_cannot_propose(gateway):
 def business(tmp_path):
     app = create_app(
         db_path=tmp_path / "invoices.db", owner_tokens={"owner-tok": "maria", "nikos-tok": "nikos"}, seed_demo=True,
-        flag_secret=b"test-secret",
+        flag_secret=b"test-secret", allow_remote_ui=True,
     )
     tokens = {
         "maria": app.state.identity.create_agent("maria", "Maria's AI", None)[1],
