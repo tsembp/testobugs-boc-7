@@ -1,6 +1,57 @@
-# Entoli checkout backend
+# Entoli backend
+
+Invoice Guard (business payments for AI agents) is the main product: see [docs/invoice-guard.md](../docs/invoice-guard.md). The hotel checkout below is the legacy flow and still works.
 
 FastAPI and SQLite backend for the synthetic hotel checkout. The API stores the proposed transfer and checks it against an owner-confirmed intent and a gateway-controlled quote. A clear proposal may start a Bank of Cyprus sandbox transfer. The customer approves on BoC's page.
+
+## Run Invoice Guard (demo)
+
+```sh
+cd app
+uv venv --python 3.12 && uv pip install -r requirements-dev.txt
+export ENTOLI_SEED_DEMO=1        # Maria's Café, Nikos's Bakery, Demo Kiosk, suppliers, 8 demo invoice PDFs
+export ENTOLI_DEMO_LOGIN=1       # sign-in screen lists the demo businesses (demo only)
+# For real BoC sandbox payments also set the bank variables below and seeded sandbox account IDs:
+# export ENTOLI_DEMO_SUPPLIER_ACCOUNT_IDS="<sandbox account id>,<another>"
+.venv/bin/python -m uvicorn gateway.main:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Open **http://localhost:8000** (not 127.0.0.1: the bank returns to `localhost`). Without BoC credentials everything works except the final **Approve at Bank of Cyprus** step, which answers that the sandbox is not configured. Without `ENTOLI_DEMO_SUPPLIER_ACCOUNT_IDS` the seeded supplier accounts are placeholders that BoC will not accept.
+
+| Variable | Purpose |
+|---|---|
+| `ENTOLI_OWNER_TOKENS` | JSON `{"<token>": "<owner_id>"}`: owner logins (`maria`, `nikos`, `kiosk` in the demo). Not needed with `ENTOLI_DEMO_LOGIN=1`. |
+| `ENTOLI_DEMO_LOGIN` | `1` adds `/v1/demo/*` so the sign-in screen can pick a demo business. Do not use outside a demo. |
+| `ENTOLI_SEED_DEMO` | `1` seeds demo suppliers, a Demo Kiosk scam report and invoice PDFs (needs reportlab). |
+| `ENTOLI_FLAG_SECRET` | Key for the shared scam list hashes. Default: a random secret saved next to the database. |
+| `ENTOLI_DEMO_SUPPLIER_ACCOUNT_IDS` | Comma-separated BoC sandbox account IDs for seeded suppliers (cycled). Falls back to `ENTOLI_DEMO_RECIPIENT_ACCOUNT_ID`. |
+| `ENTOLI_DEMO_FAKE_ACCOUNT_ID` | The scammer's account on the fake invoices. Default `SANDBOX-FAKE-9987`. |
+| `ENTOLI_DB_PATH` | SQLite file. Uploaded and demo PDFs live in a `files` folder next to it. |
+| `ENTOLI_GATEWAY_URL`, `ENTOLI_AGENT_TOKEN` | Read by the MCP server only. |
+
+Generate the demo PDFs alone with `python -m scripts.make_demo_invoices [folder]`.
+
+### Connect Claude Desktop
+
+In the app open **AI connections**, create a connection, and copy the configuration it shows (the token appears once). Paste it into `claude_desktop_config.json` and replace `/path/to` with where this repo lives. Use a placeholder in anything you commit:
+
+```json
+{
+  "mcpServers": {
+    "entoli": {
+      "command": "/path/to/testobugs-boc-7/app/.venv/bin/python",
+      "args": ["-m", "mcp_server"],
+      "env": {
+        "PYTHONPATH": "/path/to/testobugs-boc-7/app",
+        "ENTOLI_AGENT_TOKEN": "<paste the eag_ token>",
+        "ENTOLI_GATEWAY_URL": "http://localhost:8000"
+      }
+    }
+  }
+}
+```
+
+Claude Code: `claude mcp add entoli --env ENTOLI_AGENT_TOKEN=<token> --env ENTOLI_GATEWAY_URL=http://localhost:8000 -- /path/to/app/.venv/bin/python -m mcp_server`.
 
 ## Setup and test
 
@@ -77,4 +128,4 @@ Identical retries return the stored proposal. The tool derives its idempotency k
 
 ## Dependency licences
 
-FastAPI, Pydantic, and pytest use MIT. HTTPX and Uvicorn use BSD-3-Clause. The MCP Python SDK uses MIT.
+FastAPI, Pydantic, and pytest use MIT. HTTPX and Uvicorn use BSD-3-Clause. The MCP Python SDK and pdfplumber use MIT. reportlab uses BSD.

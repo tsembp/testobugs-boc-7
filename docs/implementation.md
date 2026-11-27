@@ -11,8 +11,9 @@ Updated 27 November 2026. Update this living record as code lands. Start with th
 | Personal sandbox transfer | Manually verified | Team exercised sign, initiate, BoC login and OTP, authorization-code exchange, and execute through `CPLT`. The code handoff was manual. |
 | Bank client and Entoli callback | Live sandbox verified | A browser-approved EUR 180 checkout returned OAuth state and a code, then reached `CPLT` and saved the bank reference. Use the literal registered URI in the authorize URL. |
 | Intent and quote fixtures, rules, and SQLite | Implemented, offline verified | Proposal intake, scoped read, deterministic classification, idempotency, and demo seed data. |
-| MCP adapter | Implemented, offline and stdio verified | `app/mcp_server/`: `propose_purchase` and `get_payment_status` with the agent credential. Not yet driven by Claude Code in a live session. |
-| Frontend | Planned | Connect to the proven REST flow. |
+| MCP adapter | Implemented, offline and stdio verified | `app/mcp_server/`: `list_invoices`, `read_invoice`, `propose_payment`, `get_payment_status`, legacy `propose_purchase`. Driven over real stdio in the browser check; not yet from Claude Desktop. |
+| Invoice Guard backend | Implemented, offline verified | Businesses, hashed agent tokens with revoke, suppliers, invoices and PDF hidden-text reading, shared scam list, nine checks, owner decisions, recheck at start-approval. See [invoice-guard.md](invoice-guard.md). |
+| Owner web app | Implemented, browser verified with a MOCKED bank | `app/gateway/web/static`, served at `/app`. The BoC approval click-through for Invoice Guard payments is SANDBOX and not yet run. |
 | Jinius access | Unverified | Historical [integration findings](../notes/findings/jinius-findings.md). No dependency for personal checkout. |
 
 ## Two-person backend split
@@ -47,6 +48,8 @@ app/
 Setup, commands, sample request, and environment names are in the [backend README](../app/README.md). Run `python -m pytest -q` from `app/` using Python 3.12.
 
 ## Verification recorded
+
+- Invoice Guard: 95 tests pass offline (`python -m pytest -q` from `app/`, Python 3.12). A Playwright run in Chrome with the real MCP stdio server and a MOCKED bank covered: AI proposes six invoices, home shows 4 ready / 1 needs you / 1 blocked with the red hidden-text box, approve through the mocked bank to Paid with a reference, Nikos blocked by the shared list, tricked PDF upload, Greek toggle, revoke makes the next MCP call fail.
 
 - TDD began with missing-module failures for the proposal repository, BoC adapter, and integrated bank flow.
 - Python 3.12 suite: **44 passed** after the callback and redirect serialization regression tests. The full checkout test uses HTTPX mock transport on the real BoC adapter. Tests cover scope, hold/block, duplicate proposal and bank attempts, callback state and browser binding, replay, and uncertain initiation and execution.
