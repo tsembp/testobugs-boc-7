@@ -149,7 +149,7 @@ const brandMark = () => {
 };
 const brand = () => [brandMark(), h('span', { class: 'word' }, h('span', { class: 'name' }, 'Entoli'), h('span', { class: 'tag' }, t('tagline')))];
 const pageHead = (title, lede) => h('div', { class: 'page-head' },
-  session.name ? h('div', { class: 'eyebrow' }, session.name) : null, h('h1', {}, title), lede ? h('p', { class: 'lede' }, lede) : null);
+  h('h1', {}, title), lede ? h('p', { class: 'lede' }, lede) : null);
 const empty = (name, text) => h('div', { class: 'empty' }, h('span', { class: 'badge' }, icon(name)), h('p', {}, text));
 
 const session = {
