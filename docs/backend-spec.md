@@ -48,10 +48,11 @@ The first slice uses seeded intents and quotes. Add an owner-only intent confirm
 
 | Method and path | Auth | Behaviour |
 |---|---|---|
-| `POST /v1/payments` | Scoped agent | Save and classify a proposal. Return `201` with ID, decision, reasons, and payment status. Require an `Idempotency-Key` scoped to the caller. An identical retry returns the saved record. The same key with changed input returns `409`. Makes zero bank calls. |
+| `POST /v1/payments` | Scoped agent | Save and classify a proposal. Return `201` with ID, decision, reasons, and payment status. Require an `Idempotency-Key` scoped to the caller. An identical retry returns the saved record with `200`. The same key with changed input returns `409`. Makes zero bank calls. |
 | `GET /v1/payments/{proposal_id}` | Owner or scoped agent | Return a safe review summary and payment status. Return `404` for an out-of-scope proposal. |
 | `POST /v1/payments/{proposal_id}/start-approval` | Owner | Recheck eligibility and quote freshness, then initiate the exact saved clear transfer. Return `approval_url` and `AWAITING_BANK_APPROVAL` once initiated. Return `409` for a held or blocked proposal before contacting BoC. A retry from the same session during approval returns the existing attempt. |
 | `GET /v1/bank/callback` | Verified BoC return bound to owner session | Validate the callback, look up the saved bank payment ID, exchange the code, execute once, persist the result, and redirect to an Entoli status URL without callback parameters. See [callback readiness](boc-api.md#callback-readiness). |
+| `GET /v1/payments/{proposal_id}/bank-result` | Initiating browser session | Return only the proposal ID, stored payment status, and available bank reference. This is the backend-only callback landing route. |
 
 Illustrative request with a sandbox placeholder:
 
