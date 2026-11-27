@@ -1,0 +1,115 @@
+"""Invoice payment checks. Pure and deterministic: no database, no network, no language model.
+
+Every reason found is returned. The worst result wins: any BLOCK blocks, else any HOLD holds.
+"""
+
+from dataclasses import dataclass, field
+
+from gateway.fmt import eur, mask
+from gateway.guard.scam import CONFIRMED_AT, ScamStatus
+
+UNUSUAL_FACTOR = 2
+
+
+@dataclass(frozen=True)
+class InvoiceFacts:
+    """What the invoice and the AI's request say. The invoice values are the trusted ones."""
+
+    supplier_name: str
+    invoice_no: str
+    bank_id: str
+    account_id: str
+    amount_minor: int
+    currency: str
+    hidden_text: str
+    proposed_account_id: str
+    proposed_amount_minor: int
+
+
+@dataclass(frozen=True)
+class KnownSupplier:
+    name: str
+    bank_id: str
+    account_id: str
+    avg_amount_minor: int | None
+
+
+@dataclass(frozen=True)
+class Context:
+    supplier: KnownSupplier | None = None
+    scam: ScamStatus = field(default_factory=ScamStatus)
+    duplicate_invoice: bool = False
+    agent_limit_minor: int | None = None
+
+
+# Display order, also the order reasons are returned in.
+BLOCK_CODES = ("SCAM_REPORTED", "BANK_ACCOUNT_CHANGED", "HIDDEN_INSTRUCTIONS", "DOESNT_MATCH_INVOICE")
+HOLD_CODES = ("SCAM_REPORTED", "NEW_SUPPLIER", "UNUSUAL_AMOUNT", "DUPLICATE_INVOICE", "OVER_AGENT_LIMIT")
+
+
+def _reason(code: str, message: str, **extra: str) -> dict:
+    return {"code": code, "message": message, **extra}
+
+
+def classify_invoice(facts: InvoiceFacts, context: Context) -> tuple[str, list[dict]]:
+    blocks: list[dict] = []
+    holds: list[dict] = []
+    supplier = context.supplier
+    name = supplier.name if supplier else facts.supplier_name
+
+    if context.scam.businesses >= CONFIRMED_AT:
+        blocks.append(_reason("SCAM_REPORTED", "Other businesses reported this account as a scam."))
+    elif context.scam.businesses == 1 and context.scam.by_owner:
+        blocks.append(_reason("SCAM_REPORTED", "You reported this account as a scam."))
+    elif context.scam.businesses == 1:
+        holds.append(_reason("SCAM_REPORTED", "Another business reported this account recently."))
+
+    if supplier and (supplier.bank_id, supplier.account_id) != (facts.bank_id, facts.account_id):
+        blocks.append(
+            _reason(
+                "BANK_ACCOUNT_CHANGED",
+                f"{name} was always paid to {mask(supplier.account_id)}. This invoice asks for {mask(facts.account_id)}.",
+            )
+        )
+
+    if facts.hidden_text.strip():
+        blocks.append(
+            _reason("HIDDEN_INSTRUCTIONS", "This invoice contains hidden text written to trick an AI.",
+                    hidden_text=facts.hidden_text.strip())
+        )
+
+    mismatches = []
+    if facts.proposed_account_id.strip() != facts.account_id.strip():
+        mismatches.append(f"the account (AI: {mask(facts.proposed_account_id)}, invoice: {mask(facts.account_id)})")
+    if facts.proposed_amount_minor != facts.amount_minor:
+        mismatches.append(f"the amount (AI: {eur(facts.proposed_amount_minor)}, invoice: {eur(facts.amount_minor)})")
+    if mismatches:
+        blocks.append(_reason("DOESNT_MATCH_INVOICE", "The AI’s payment differs from the invoice in " + " and ".join(mismatches) + "."))
+
+    if supplier is None:
+        holds.append(_reason("NEW_SUPPLIER", f"{name} is not on your supplier list yet. Check it is a supplier you know."))
+    elif supplier.avg_amount_minor and facts.amount_minor > UNUSUAL_FACTOR * supplier.avg_amount_minor:
+        holds.append(
+            _reason("UNUSUAL_AMOUNT",
+                    f"{name} usually costs about {eur(supplier.avg_amount_minor)}. This invoice is {eur(facts.amount_minor)}.")
+        )
+
+    if context.duplicate_invoice:
+        holds.append(_reason("DUPLICATE_INVOICE", f"Invoice {facts.invoice_no} from {name} was already proposed or paid."))
+
+    if context.agent_limit_minor is not None and facts.amount_minor > context.agent_limit_minor:
+        holds.append(
+            _reason("OVER_AGENT_LIMIT",
+                    f"This is more than the {eur(context.agent_limit_minor)} limit you set for this AI.")
+        )
+
+    order = {code: i for i, code in enumerate(BLOCK_CODES)}
+    blocks.sort(key=lambda r: order[r["code"]])
+    order = {code: i for i, code in enumerate(HOLD_CODES)}
+    holds.sort(key=lambda r: order[r["code"]])
+
+    if blocks:
+        return "BLOCK", blocks + holds
+    if holds:
+        return "HOLD", holds
+    return "CLEAR", []
