@@ -343,3 +343,15 @@ def test_demo_sign_in_is_off_unless_enabled(tmp_path):
     assert {"Maria's Café", "Nikos's Bakery", "Demo Kiosk"} <= set(names)
     token = on.post("/v1/demo/login", json={"owner_id": "maria"}).json()["token"]
     assert on.get("/v1/me", headers=bearer(token)).json()["name"] == "Maria's Café"
+
+
+def test_web_app_is_served_and_never_builds_html_from_strings(world):
+    from pathlib import Path
+
+    assert world.client.get("/", follow_redirects=False).headers["location"] == "/app/"
+    page = world.client.get("/app/")
+    assert page.status_code == 200 and "app.js" in page.text
+    script = world.client.get("/app/app.js").text
+    # Invoice text can be written by an attacker, so the app may only insert text, never markup.
+    assert "innerHTML" not in script and "insertAdjacentHTML" not in script and "document.write" not in script
+    assert Path(world.app.state.invoices.files_dir.parent).exists()

@@ -1,1 +1,23 @@
-<!doctype html><title>Entoli</title>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entoli</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="top" hidden>
+    <div class="bar">
+      <a class="brand" href="#/home">Entoli</a>
+      <span id="who" class="who"></span>
+      <button id="lang" class="ghost small" type="button"></button>
+      <button id="signout" class="ghost small" type="button"></button>
+    </div>
+    <nav id="nav"></nav>
+  </header>
+  <main id="view"></main>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
