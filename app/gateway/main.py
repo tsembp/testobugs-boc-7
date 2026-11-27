@@ -109,7 +109,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        if boc_client is None and demo_recipient_account_id and all(bank_config.values()):
+        # The bank client needs only the bank settings. The hotel demo recipient is unrelated to it.
+        if boc_client is None and all(bank_config.values()):
             callback = urlsplit(bank_config["redirect_uri"])
             if callback.path != "/v1/bank/callback" or callback.query:
                 raise ValueError("BOC_REDIRECT_URI must point to Entoli's /v1/bank/callback route.")

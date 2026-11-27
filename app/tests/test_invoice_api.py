@@ -355,3 +355,19 @@ def test_web_app_is_served_and_never_builds_html_from_strings(world):
     # Invoice text can be written by an attacker, so the app may only insert text, never markup.
     assert "innerHTML" not in script and "insertAdjacentHTML" not in script and "document.write" not in script
     assert Path(world.app.state.invoices.files_dir.parent).exists()
+
+
+def test_bank_client_is_created_from_the_bank_settings_alone(tmp_path, monkeypatch):
+    """Invoice Guard never sets the old hotel recipient variable; the bank step must not depend on it."""
+    monkeypatch.delenv("ENTOLI_DEMO_RECIPIENT_ACCOUNT_ID", raising=False)
+    for name, value in {"boc_sandbox_client_id": "test-client", "boc_sandbox_secret": "test-secret",
+                        "BOC_REDIRECT_URI": "http://localhost:8000/v1/bank/callback",
+                        "BOC_SANDBOX_DEBTOR_ACCOUNT_ID": "test-payer"}.items():
+        monkeypatch.setenv(name, value)
+    app = create_app(db_path=tmp_path / "b.sqlite3", owner_tokens=TOKENS)
+    with TestClient(app, base_url="http://localhost:8000"):
+        assert app.state.boc_client is not None
+    monkeypatch.delenv("BOC_SANDBOX_DEBTOR_ACCOUNT_ID")
+    unconfigured = create_app(db_path=tmp_path / "c.sqlite3", owner_tokens=TOKENS)
+    with TestClient(unconfigured, base_url="http://localhost:8000"):
+        assert unconfigured.state.boc_client is None
