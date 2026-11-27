@@ -1,4 +1,7 @@
 # Gateway design: stack, API contract, data, seed data, roles
+
+> Historical design for the business batch workflow. The agreed first build is individual checkout. Follow the [current backend contract](../../docs/backend-spec.md) for implementation.
+
 Draft v1, Fri 27 Nov 2026 (morning). Design decisions below are PLANNED, nothing is built. BoC behaviour referenced here is VERIFIED in `notes/findings/boc-sandbox-findings.md`. The user approved the stack on 27 Nov; the project name is still open.
 
 ## 1. Stack (decided)

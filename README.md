@@ -1,38 +1,25 @@
-# BoC Fintech Hackathon 7.0: team workspace
-Nicosia, 27–29 Nov 2026 · Finals Sun 29 Nov 16:30–19:30 (IDEA Innovation Center) · F1 needs form due Fri 27 Nov 19:00 · F2 final proposal Sun 14:00–15:00 · Stop coding Sun 15:30.
-Last updated: Thu 26 Nov 2026, late.
+# Entoli
 
-## Where we are
-- **Project (proposed, not yet formally chosen):** a safety layer between AI assistants and Bank of Cyprus. AI prepares supplier payments, rules check every one for scams and mistakes, risky ones are held, the owner approves once in the bank. Working names: **Entoli** (story and agent gateway) built on **Payment Run Guard** (the checks and batch flow).
-- **Fallback:** Collecta NARROW (AI accounts-receivable assistant).
-- **BoC sandbox:** token, consent, accounts, statements, single payment with approval, and B2B batch creation all work. Details in `notes/findings/boc-sandbox-findings.md`.
-- **Jinius:** registration on the integration environment is blocked at the last step; we asked in Slack `#jinius`. Nothing depends on it. See `notes/findings/jinius-findings.md`.
-- **Official scoring:** Technology/Integration 40%, Impact/Business 40%, Innovation 20% (each 1–5).
+TestoBugs, Team 9 at BoC Fintech Hackathon 7.0 in Nicosia, 27–29 November 2026.
 
-## Map
-| Path | What |
+Entoli checks payments proposed by a customer's AI agent. The first demo uses a hotel booking. The gateway compares the proposed transfer with the customer's confirmed request and a trusted merchant quote, then explains whether to clear, hold, or block it. The customer authorizes a cleared transfer at Bank of Cyprus.
+
+## Current status
+
+The agreed MVP is **individual checkout, backend first**. The team manually completed a single payment in the BoC sandbox after bank login and OTP. That test used a manual authorization-code handoff. The Entoli backend, application callback, MCP adapter, and frontend are planned. The hotel quote and any reservation confirmation in the demo are synthetic. See the [handoff](docs/implementation.md) for the latest implementation state.
+
+## Where to start
+
+| Document | Contents |
 |---|---|
-| `notes/ideas/entoli-plan.md` | Entoli plan (story, architecture, demo, pitch) |
-| `notes/ideas/payment-run-guard.md` | Payment Run Guard brief (core product, scope, plan) |
-| `notes/ideas/collecta-narrow.md` | Fallback idea (Collecta NARROW) |
-| `notes/ideas/collecta-context.md` | Old full Collecta idea, for reference |
-| `notes/findings/boc-sandbox-findings.md` | **Start here for API work:** verified requests, quirks, OTP, test accounts |
-| `notes/findings/jinius-findings.md` | Jinius status, registration steps, open questions |
-| `notes/research/` | (empty) fraud evidence, competitor checks |
-| `reference/boc-api/` | BoC API guide PDF, B2B OpenAPI file (third-party material) |
-| `reference/event/` | Open Day, IBM and Smart Nicosia PDFs |
-| `scratch/` | Throwaway files (fake Jinius test documents). Never commit. |
-| `app/` | **The project code.** Only this folder goes into the public repo. |
+| [Agent guide](AGENTS.md) | Reading order, workspace rules, and evidence labels |
+| [Product specification](docs/product-spec.md) | Customer flow, classification, and hotel demo |
+| [Backend specification](docs/backend-spec.md) | Data, API, payment lifecycle, and frontend/MCP boundaries |
+| [Implementation and handoff](docs/implementation.md) | Work split, test scenarios, actual progress, and open issues |
+| [BoC sandbox integration](docs/boc-api.md) | App setup, exact payment sequence, Postman findings, and earlier API tests |
+| [Historical notes](notes/) | Business batch design, API test evidence, and hackathon research |
+| [References](reference/) | Read-only bank and event material |
 
-## Rules
-- **Secrets:** `.env` holds `boc_sandbox_client_id` and `boc_sandbox_secret`. Never commit or paste them.
-- **Public repo:** the organisers require hackathon code, mockups and designs to be public under CC BY-SA 4.0. Put only `app/` there. Keep `notes/`, `reference/` and `scratch/` out (they are in `.gitignore`).
-- **Labels:** in all notes, mark claims as VERIFIED, DOCUMENTED, UNVERIFIED, MOCKED or PLANNED. On stage, say which parts are live, sandbox, synthetic or mocked.
-- **Sandbox only:** no real payments, no real customer data, no real ID documents in test sign-ups.
+The GitHub repository is the private team workspace. Application code goes under `app/`, the team's public submission scope under CC BY-SA 4.0. Git ignores local `.env` files. Keep bank credentials in the environment.
 
-## Next steps
-1. Fri before 19:00: submit the F1 form (BoC API mentor, Jinius API access, AI/security mentor, pitching).
-2. Fri 19:30: mandatory mentoring. Ask the questions in `payment-run-guard.md` section 12.
-3. Check `#jinius` for a reply; update `jinius-findings.md`.
-4. Verify the Entoli plan's external claims (DANAI launch, Cyprus fraud statistics, competitors) before using them on stage.
-5. Pick the final project name and start `app/`.
+Friday milestones are the F1 form at 19:00 and mentoring at 19:30. The F2 submission window is Sunday 29 November, 14:00–15:00. Stop coding at 15:30. Finals are 16:30–19:30 at the IDEA Innovation Center. Judging weights are technology and integration 40%, impact and business 40%, and innovation 20%.

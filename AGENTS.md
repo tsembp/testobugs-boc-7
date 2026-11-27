@@ -1,34 +1,30 @@
-# AGENTS.md
-Instructions for AI coding agents (Claude Code, Codex, etc.) working in this repo. Read `README.md` first for status and the file map.
+# Entoli agent guide
 
-## Project
-Hackathon project for BoC Fintech Hackathon 7.0 (27–29 Nov 2026). Working names: **Entoli** (gateway and story) on **Payment Run Guard** (checks and batch flow). A safety layer between AI assistants and Bank of Cyprus: AI prepares supplier payments, deterministic rules check each one for scams and mistakes, risky ones are held, the owner approves once in the bank. Fallback idea: Collecta NARROW (`notes/ideas/`).
-The final name, stack and architecture are **not decided yet**. Do not assume them; check `notes/ideas/` and ask.
+Entoli is TestoBugs, Team 9's project for BoC Fintech Hackathon 7.0. The first build is an individual checkout. A customer's AI agent proposes a hotel or ticket payment over MCP. Entoli checks it against confirmed customer intent and a trusted merchant quote. The customer authorizes an eligible bank transfer at Bank of Cyprus (BoC). The reference demo uses a synthetic hotel.
 
-## Where things live
-- `app/`: all project code. **Only this folder is published.** Build here.
-- `notes/`: private team notes. `notes/findings/boc-sandbox-findings.md` has verified API requests and quirks. Read it before touching BoC code.
-- `reference/`: third-party docs (BoC API guide, B2B OpenAPI file). Read-only.
-- `scratch/`: throwaway files. Never commit.
-Do not edit `reference/`. Do not move files without asking.
+## Read before editing
 
-## Hard rules
-1. **Secrets:** credentials are in `.env` (`boc_sandbox_client_id`, `boc_sandbox_secret`). Never print, log, paste, hardcode or commit them or any token. Read them from the environment only. Do not read `.env` unless a task needs the variable names, and then show names only.
-2. **Sandbox only.** No real payments, no real customer data, no real ID documents, no contact with real people. Do not call production BoC URLs.
-3. **Public repo, CC BY-SA 4.0.** Code in `app/` will be public. Do not copy proprietary or licensed code, and do not paste third-party text into it. Note the licence of any dependency you add.
-4. **Be honest about what is real.** Label components as live, sandbox, synthetic, mocked or planned (in code comments, README and demo text). Never present a mock as working. Never invent statistics, API endpoints, fields or test results; if unsure, say so and check `notes/findings/` or the OpenAPI file.
-5. **AI must not decide payments.** Payment checks are deterministic rules. A language model may only read documents and explain results, and it can never release or approve a payment. Every payment needs human approval at the bank. **The gateway must run with no model at all:** the AI client (Claude Code CLI) reads invoices and sends structured data; the gateway returns reason codes and template messages. No Anthropic API key is required for the core.
-6. **Ask before** destructive actions, large refactors, new dependencies, or anything outside `app/`.
+1. [README](README.md) for the project map and current status.
+2. [Product specification](docs/product-spec.md) for the user flow, demo scenarios, and scope.
+3. [Backend specification](docs/backend-spec.md) for the shared API, rule decisions, data, and payment lifecycle.
+4. [Implementation and handoff](docs/implementation.md) for task ownership, actual progress, and the next checkpoint.
+5. [BoC sandbox integration](docs/boc-api.md) for bank work. Follow the evidence labels and consult the linked historical test notes when debugging.
 
-## BoC sandbox quick facts (details in `notes/findings/boc-sandbox-findings.md`)
-- Base: `https://sandbox-apis.bankofcyprus.com/df-boc-org-sb/sb/psd2`. Two tokens: client-credentials (accounts, statements, initiate payment, B2B batches) and authorization-code (activate subscription, execute a single payment).
-- The signing helper needs the header `tppId: singpaymentdata`.
-- Single payments need a human login (test user 999999 / 112233) and OTP; the invoice reference goes in `paymentDetails` and appears as the statement `description`.
-- B2B batches (`POST /v1/massPayments`) end at `PDNG`; the sandbox accepts invalid payments, so our own checks must catch them.
-- There is no payment-link API. Jinius API access is unverified.
+The documents in `docs/` govern the personal-checkout implementation. The [batch-first design](notes/design/gateway-design.md) records the earlier business flow for later work.
 
-## Working style
-- Small, reviewable changes. Run the project's tests or at least the app before saying something works; report failures plainly.
-- Match the surrounding code's style. Keep comments sparse and useful.
-- Keep time in mind: the build window ends Sun 29 Nov 15:30 (Stop Coding). Prefer the simplest thing that works end to end; cut scope before adding features.
-- **Stack (approved 27 Nov):** Python 3.12 + FastAPI + SQLite, `httpx`, MCP Python SDK (stdio first), optional `anthropic` SDK later (not needed for the core), React + Vite + TypeScript + Tailwind dashboard with SSE, `pytest`, `uv`. Layout and API contract: `notes/design/gateway-design.md`. Install and test commands: **TBD** (add them when `app/` has a skeleton).
+## Workspace and stack
+
+- `app/` contains application code. Use Python 3.12, FastAPI, SQLite, and `httpx` on the backend, with `uv` and `pytest` for development.
+- The MCP adapter uses the Python SDK and local stdio first. It calls the gateway with agent permissions. The gateway runs without a language model.
+- The planned frontend uses React, Vite, TypeScript, and Tailwind. It consumes the gateway API after the backend milestone.
+- `docs/` is the working spec and handoff. `notes/` is historical research and evidence. `reference/` contains read-only third-party material. `scratch/` contains synthetic working files. Ask before moving files.
+- The root GitHub repository is the private team workspace. The public hackathon submission scope is `app/`, under CC BY-SA 4.0. Use original project code and note dependency licences.
+
+## Rules for agents
+
+- Use BoC sandbox endpoints and synthetic data. Keep real customer data, real identity documents, real payments, and production BoC calls outside this project.
+- Credentials come from the environment. Existing names are `boc_sandbox_client_id` and `boc_sandbox_secret`. Keep `.env`, passwords and OTPs, OAuth codes and tokens, signed payment bodies, and private keys out of commits, logs, responses, and handoff notes. Inspect `.env` only when a task requires its variable names, and expose names only.
+- The agent can propose and read the status of its permitted payments. The gateway runs deterministic checks. The authenticated customer starts approval, and BoC handles the login and OTP. Keep bank credentials and token exchange in the backend.
+- Distinguish manual sandbox tests, tests through Entoli, synthetic merchant data, mocks, and planned work. Verify endpoints, fields, and results against the sources.
+- Ask before destructive actions, large refactors, new dependencies, or changes outside `app/` that the user has not authorized. Preserve teammates' changes.
+- Work in small increments. Run the relevant checks and update [implementation and handoff](docs/implementation.md) with actual results and remaining work. Stop coding on Sunday 29 November at 15:30 in Nicosia.
