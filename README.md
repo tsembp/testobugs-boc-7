@@ -6,7 +6,7 @@ Entoli checks payments proposed by a customer's AI agent. The first demo uses a 
 
 ## Current status
 
-The agreed MVP is **individual checkout, backend first**. The team manually completed a single payment in the BoC sandbox after bank login and OTP. That test used a manual authorization-code handoff. The first Entoli backend implements proposal classification, bank initiation, and the callback. The application callback still needs a live sandbox round trip. The MCP adapter and frontend are planned. The hotel quote and any reservation confirmation in the demo are synthetic. See the [handoff](docs/implementation.md) for the latest implementation state.
+The agreed MVP is **individual checkout, backend first**. The team manually completed a single payment in the BoC sandbox after bank login and OTP. That test used a manual authorization-code handoff. The first Entoli backend implements proposal classification, bank initiation, and the callback. A live EUR 180 sandbox checkout completed through Entoli with bank status `CPLT` and a saved reference. The MCP adapter and frontend are planned. The hotel quote and any reservation confirmation in the demo are synthetic. See the [handoff](docs/implementation.md) for the latest implementation state.
 
 Run the backend and tests using the [application setup guide](app/README.md).
 

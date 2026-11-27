@@ -257,3 +257,28 @@ def test_exact_cent_precision_before_bank_signing():
         )
 
     start(make_client(respond), amount_minor=9_007_199_254_740_993)
+
+
+@pytest.mark.parametrize(
+    ("redirect_uri", "expected_field"),
+    [
+        (
+            "http://localhost:8000/v1/bank/callback",
+            "redirect_uri=http://localhost:8000/v1/bank/callback",
+        ),
+        (
+            REDIRECT_URI,
+            "redirect_uri=https%3A%2F%2Flocalhost%2Fentoli%2Fcallback",
+        ),
+    ],
+)
+def test_approval_url_preserves_only_the_verified_local_redirect(redirect_uri, expected_field):
+    with httpx.Client() as http:
+        client = BocClient(
+            http, client_id="test-client", client_secret="test-secret", redirect_uri=redirect_uri,
+            debtor_account_id="test-payer",
+        )
+        query = urlsplit(client.approval_url(payment_id="payment-42", state="session+state=&")).query
+    assert expected_field in query.split("&")
+    assert parse_qs(query)["redirect_uri"] == [redirect_uri]
+    assert parse_qs(query)["state"] == ["session+state=&"]

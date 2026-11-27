@@ -22,7 +22,7 @@ The current [personal-checkout MVP](product-spec.md) uses **PSD2 Payment Initiat
 | Signing helper | `https://sandbox-apis.bankofcyprus.com/df-boc-org-sb/sb/jwssignverifyapi/sign`. This is a separate sandbox path. |
 | Product subscription | The team used **PSD2-AISP-PISP-Product**, plan **BOC AISP PISP Plan**. Use a sandbox plan that includes Payment Initiation. The team added **B2B-APIs-Product** for earlier batch work. |
 | Local credential variables | `boc_sandbox_client_id` and `boc_sandbox_secret`. The portal shows the app secret at creation. The backend reads credentials from its environment. |
-| Redirect URI | The team confirmed two registered URIs: `https://localhost/` for the earlier manual test and `http://localhost:8000/v1/bank/callback` for the Entoli app. A live rehearsal reached the application callback with a state parameter and `badstate`. A successful code exchange through Entoli remains open. |
+| Redirect URI | The team confirmed two registered URIs: `https://localhost/` for the earlier manual test and `http://localhost:8000/v1/bank/callback` for the Entoli app. The Entoli app callback completed a live transfer after the redirect URI was sent literally in its authorize URL. |
 
 The app's API product subscription is separate from a user's account-consent `subscriptionId`. The BoC access guide identifies the latter for Accounts and B2B. The first single-transfer test used per-payment approval and worked without a `subscriptionId` header for initiation and execution. The production PSD2 onboarding guidance describes QSeal/QWAC certificates for authorized TPPs and app-side signing. Use sandbox endpoints only for this project.
 
@@ -87,10 +87,22 @@ The team observed HTTP `200` with body `code: CPLT` and `refNumber`. Store the s
 
 The previous manual authorization-code exchange succeeded. On 27 November, Entoli initiated an EUR 180 transfer and BoC displayed a separate EUR 10 charge. The browser returned to the registered localhost callback with `state` and `error=badstate`, and no authorization code. No execution request ran in that rehearsal. The provider's reason remains open.
 
-The remaining end-to-end callback checks are:
+A fresh EUR 10 authorization-only control matched the documented redirect and parameter list, using `https://localhost/` and omitting Entoli's app-generated `state`. Its launcher still percent-encoded the redirect URI, so it differed from the earlier successful manual request. After the tester entered the sandbox OTP, BoC redirected to `https://localhost/?error=badstate`. The diagnostic stopped at the redirect. Neither the HTTP callback URL nor the presence of Entoli's `state` is necessary to reproduce the failure. Another participant reported the same sandbox error on account consent, a separate workflow that shares browser authorization. The cause remains unverified.
+
+Entoli now recognizes a BoC `badstate` return when OAuth state and the browser session match the saved attempt. It records `FAILED` with `BANK_BAD_STATE` and skips token exchange and execution. An unbound return is rejected before it changes the attempt.
+
+A fresh EUR 180 Entoli sandbox rehearsal on 27 November 2026 at 21:24 EET reached the registered application callback. BoC returned the matching OAuth state with `error=badstate` and no authorization code. Entoli accepted the browser binding, returned HTTP 303 to its clean result URL, and stored one attempt as `FAILED` with `BANK_BAD_STATE`. The rehearsal made no execution call and saved no bank completion reference. This was the result with the percent-encoded redirect URI.
+
+### Successful literal-redirect test
+
+On 27 November 2026 at 21:37 EET, a fresh EUR 180 sandbox payment through Entoli completed with `CPLT`. The sole deliberate request change was to send the registered `http://localhost:8000/v1/bank/callback` as literal text in the browser authorization URL. BoC returned a valid authorization code and matching OAuth state. Entoli validated the browser session, exchanged the code, executed the transfer, and saved the bank reference. The token request still uses ordinary form encoding.
+
+The compatibility rule is limited to the exact verified localhost URI in the BoC sandbox authorize URL. Keep OAuth state and browser-session validation. Other callback URIs and cases of `badstate` require their own evidence.
+
+For callback verification:
 
 1. Use `http://localhost:8000/v1/bank/callback` for the local app. The owner confirmed it is registered alongside `https://localhost/`. A missing redirect URI caused `invalid_request: missing redirect_uri` during the earlier test. Use the same URI in the authorization request and token exchange.
-2. Verify the exact state round trip on a successful callback. The live error return included a state parameter. The guide and collection omit it in the examples, and successful state or PKCE support is still unverified.
+2. For the verified URI, preserve the literal browser URL form and include OAuth state. Its valid round trip is verified. Revalidate if changing the callback configuration. PKCE support is still unverified.
 3. Bind a one-time expiring state value to the original owner session, proposal, and bank payment ID. Verify and consume it before accepting the callback. Add PKCE when supported and validated. Use the saved payment ID and keep authorization codes out of request logs. See [OAuth security best practice](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1).
 4. If state is unavailable, use a supported provider mechanism that supplies equivalent session binding and CSRF protection before enabling automated execution. For rehearsal, a developer can reuse the earlier **manual sandbox code exchange** as a labelled fallback.
 5. Test replay, cancel, expiry, and ambiguous response handling. Preserve the original attempt on uncertainty. Use a verified bank lookup or review before retrying.

@@ -15,8 +15,9 @@ def review_response(request: Request, proposal: StoredProposal) -> dict[str, obj
     status = request.app.state.attempts.status_for(proposal.proposal_id)
     if status:
         review["payment_status"] = status["payment_status"]
-        if status.get("bank_reference"):
-            review["bank_reference"] = status["bank_reference"]
+        for field in ("bank_reference", "failure_code"):
+            if status.get(field):
+                review[field] = status[field]
     return review
 
 

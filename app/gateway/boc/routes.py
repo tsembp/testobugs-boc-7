@@ -17,6 +17,10 @@ router = APIRouter()
 BROWSER_COOKIE = "entoli_approval_session"
 BROWSER_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 APPROVAL_LIFETIME_SECONDS = 600
+BANK_APPROVAL_ERRORS = {
+    "access_denied": "APPROVAL_CANCELLED",
+    "badstate": "BANK_BAD_STATE",
+}
 
 
 def _digest(value: str) -> str:
@@ -116,7 +120,7 @@ def bank_callback(request: Request):
         browser is None or len(states) != 1 or not re.fullmatch(r"[0-9a-f]{64}", states[0])
         or not (
             (len(codes) == 1 and not errors and 0 < len(codes[0].strip()) <= 2048)
-            or (len(errors) == 1 and not codes and errors[0] == "access_denied")
+            or (len(errors) == 1 and not codes and errors[0] in BANK_APPROVAL_ERRORS)
         )
     ):
         raise HTTPException(400, "The bank approval return could not be validated.")
@@ -124,7 +128,8 @@ def bank_callback(request: Request):
     bank = _bank_client(request)
     attempts = request.app.state.attempts
     attempt, claimed = attempts.claim_callback(
-        state_hash=_digest(states[0]), browser_hash=_digest(browser), cancelled=bool(errors),
+        state_hash=_digest(states[0]), browser_hash=_digest(browser),
+        failure_code=BANK_APPROVAL_ERRORS[errors[0]] if errors else None,
     )
     if attempt is None:
         raise HTTPException(400, "The bank approval return could not be validated.")

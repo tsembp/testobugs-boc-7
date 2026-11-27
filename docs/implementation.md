@@ -9,7 +9,7 @@ Updated 27 November 2026. Update this living record as code lands. Start with th
 | Private workspace and references | In place | The root repository tracks team notes and references. The API, tests, and setup are under `app/`. |
 | Accounts and B2B sandbox spike | Manually verified | Accounts and statements worked on consented accounts. Batches reached `PDNG`. Background for later business work. |
 | Personal sandbox transfer | Manually verified | Team exercised sign, initiate, BoC login and OTP, authorization-code exchange, and execute through `CPLT`. The code handoff was manual. |
-| Bank client and Entoli callback | Implemented, offline verified | An HTTP-mocked checkout covers both token roles, signing, initiation, the browser-bound callback, and storing the completion reference. Live initiation and the bank review screen were verified. The live return reported `badstate`; see the checkpoint below. |
+| Bank client and Entoli callback | Live sandbox verified | A browser-approved EUR 180 checkout returned OAuth state and a code, then reached `CPLT` and saved the bank reference. Use the literal registered URI in the authorize URL. |
 | Intent and quote fixtures, rules, and SQLite | Implemented, offline verified | Proposal intake, scoped read, deterministic classification, idempotency, and demo seed data. |
 | MCP and frontend | Planned | Connect to the proven REST flow. |
 | Jinius access | Unverified | Historical [integration findings](../notes/findings/jinius-findings.md). No dependency for personal checkout. |
@@ -48,7 +48,7 @@ Setup, commands, sample request, and environment names are in the [backend READM
 ## Verification recorded
 
 - TDD began with missing-module failures for the proposal repository, BoC adapter, and integrated bank flow.
-- Python 3.12 suite: **41 passed**. The full checkout test uses HTTPX mock transport on the real BoC adapter. Tests cover scope, hold/block, duplicate proposal and bank attempts, callback state and browser binding, replay, and uncertain initiation and execution.
+- Python 3.12 suite: **44 passed** after the callback and redirect serialization regression tests. The full checkout test uses HTTPX mock transport on the real BoC adapter. Tests cover scope, hold/block, duplicate proposal and bank attempts, callback state and browser binding, replay, and uncertain initiation and execution.
 - Local Uvicorn HTTP smoke check: `GET /health` returned healthy and a scoped `POST /v1/payments` persisted a clear proposal. It used an isolated synthetic database. The command sandbox restricted asyncio thread wakeups, so the offline test run used authorized local execution.
 
 ## First milestone acceptance
@@ -61,7 +61,7 @@ Setup, commands, sample request, and environment names are in the [backend READM
 
 ## Open questions
 
-- The owner confirmed `https://localhost/` and `http://localhost:8000/v1/bank/callback` are registered. Verify whether the bank echoes state to the application callback after OTP.
+- The owner confirmed `https://localhost/` and `http://localhost:8000/v1/bank/callback` are registered. A successful state round trip after OTP is verified for the literal application callback.
 - Can the collection's payment-status request reconcile an uncertain execute response? Confirm credentials, headers, and the response schema.
 - How should the review screen present a separate BoC charge, if one appears?
 - An initiation response lost before the browser receives the cookie remains reserved until approval expiry. A process interruption during an in-flight bank request also preserves the reservation. Inspect and reconcile its outcome before making a replacement payment.
@@ -80,3 +80,23 @@ Branch: `codex/personal-checkout-backend`. Paused on 27 November 2026 after the 
 - In the fresh authorized rehearsal, BoC returned to the registered localhost callback with a state parameter and `error=badstate`. The response had no authorization code. Entoli returned HTTP 400, did not call execute, and stored no completion reference. The earlier manual `CPLT` test remains separate evidence.
 - The temporary localhost rehearsal servers were stopped. The code and 41 passing offline tests are ready to resume.
 - First task on return: investigate the provider's `badstate` during the browser approval, confirm the supported state and redirect settings, and repeat one sandbox test with the owner authorizing at BoC. Preserve the original attempt, one-time state validation, and session binding.
+
+## Follow-up control
+
+On 27 November, the team reran one fresh EUR 10 authorization-only sandbox attempt. It used the original `https://localhost/` redirect and omitted app-generated `state`. The control launcher encoded the URI, unlike the earlier successful manual run. BoC again returned `error=badstate` after the tester entered the OTP. The diagnostic ended at that redirect. This result reproduces the error without either change introduced by Entoli's callback. A separate team reported `badstate` on sandbox account consent.
+
+The bound-callback regression test first reproduced the application's generic HTTP 400. The fix now sets `FAILED` with `BANK_BAD_STATE` on a matching browser session and state. Wrong-session callbacks leave the attempt unchanged. Neither case executes a transfer. The Python 3.12 suite passes all 42 tests.
+
+Next bank question: ask BoC to trace why its sandbox authorization returns `badstate` after bank review and OTP in the documented manual payment flow and whether the account-consent reports share the cause. Record the answer, then retest the protected app callback in a fresh sandbox approval. The original control server was stopped.
+
+## Entoli retry with the app callback
+
+A fresh EUR 180 Entoli sandbox rehearsal on 27 November 2026 at 21:24 EET reached the registered application callback. BoC returned the matching OAuth state with `error=badstate` and no authorization code. Entoli accepted the browser binding, returned HTTP 303 to its clean result URL, and stored one attempt as `FAILED` with `BANK_BAD_STATE`. The rehearsal made no execution call and saved no bank completion reference. The authorization-code path remains open.
+
+The local rehearsal server was stopped. Ask BoC to trace this authorization failure alongside the original-flow control before another live run.
+
+## Live payment completion
+
+On 27 November 2026 at 21:37 EET, a fresh EUR 180 sandbox payment through Entoli completed with `CPLT`. The sole deliberate request change was to send the registered `http://localhost:8000/v1/bank/callback` as literal text in the browser authorization URL. BoC returned a valid authorization code and matching OAuth state. Entoli validated the browser session, exchanged the code, executed the transfer, and saved the bank reference. The token request still uses ordinary form encoding.
+
+The localhost rehearsal server was stopped after confirming the stored reference. The permanent change preserves this URL form in the sandbox client. The next milestone is to connect the MCP proposal tools and the customer review screen to this backend.

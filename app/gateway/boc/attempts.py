@@ -16,6 +16,15 @@ class Attempt:
     payment_status: str
     bank_payment_id: str | None
     bank_reference: str | None
+    bank_result_code: str | None
+
+    def public_status(self) -> dict[str, str]:
+        result = {"payment_status": self.payment_status}
+        if self.bank_reference:
+            result["bank_reference"] = self.bank_reference
+        if self.payment_status == "FAILED" and self.bank_result_code:
+            result["failure_code"] = self.bank_result_code
+        return result
 
 
 class AttemptConflict(Exception):
@@ -63,7 +72,7 @@ class AttemptRepository:
     def _find(db, where: str, parameters: tuple) -> Attempt | None:
         row = db.execute(
             "SELECT proposal_id, owner_id, browser_hash, payment_status, bank_payment_id, "
-            f"bank_reference FROM bank_attempts WHERE {where}",
+            f"bank_reference, bank_result_code FROM bank_attempts WHERE {where}",
             parameters,
         ).fetchone()
         return Attempt(**dict(row)) if row else None
@@ -71,10 +80,7 @@ class AttemptRepository:
     def status_for(self, proposal_id: str) -> dict:
         with self._connection() as db:
             attempt = self._find(db, "proposal_id = ?", (proposal_id,))
-        status = {"payment_status": attempt.payment_status if attempt else "NOT_STARTED"}
-        if attempt and attempt.bank_reference:
-            status["bank_reference"] = attempt.bank_reference
-        return status
+        return attempt.public_status() if attempt else {"payment_status": "NOT_STARTED"}
 
     def has_conflict(self, owner_id: str, purchase_id: str, quote_id: str) -> bool:
         with self._connection() as db:
@@ -134,7 +140,7 @@ class AttemptRepository:
             )
 
     def claim_callback(
-        self, *, state_hash: str, browser_hash: str, cancelled: bool,
+        self, *, state_hash: str, browser_hash: str, failure_code: str | None,
     ) -> tuple[Attempt | None, bool]:
         with self._connection() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -146,8 +152,8 @@ class AttemptRepository:
                 "SELECT approval_expires_at FROM bank_attempts WHERE proposal_id = ?",
                 (attempt.proposal_id,),
             ).fetchone()[0]
-            if cancelled or expiry <= time.time():
-                code = "APPROVAL_CANCELLED" if cancelled else "APPROVAL_EXPIRED"
+            if failure_code or expiry <= time.time():
+                code = failure_code or "APPROVAL_EXPIRED"
                 db.execute(
                     "UPDATE bank_attempts SET payment_status = 'FAILED', bank_result_code = ? "
                     "WHERE proposal_id = ?",
@@ -179,7 +185,4 @@ class AttemptRepository:
             attempt = self._find(db, "proposal_id = ? AND browser_hash = ?", (proposal_id, browser_hash))
         if attempt is None:
             return None
-        result = {"proposal_id": attempt.proposal_id, "payment_status": attempt.payment_status}
-        if attempt.bank_reference:
-            result["bank_reference"] = attempt.bank_reference
-        return result
+        return {"proposal_id": attempt.proposal_id, **attempt.public_status()}

@@ -10,6 +10,7 @@ import httpx
 
 BASE_URL = "https://sandbox-apis.bankofcyprus.com/df-boc-org-sb/sb/psd2"
 SIGN_URL = "https://sandbox-apis.bankofcyprus.com/df-boc-org-sb/sb/jwssignverifyapi/sign"
+LOCAL_APPROVAL_CALLBACK = "http://localhost:8000/v1/bank/callback"
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 BEARER_TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]+")
 
@@ -141,6 +142,10 @@ class BocClient:
                 "state": state,
             }
         )
+        if self._redirect_uri == LOCAL_APPROVAL_CALLBACK:
+            # BoC sandbox approval succeeded with this registered URI sent literally.
+            encoded_callback = urlencode({"redirect_uri": LOCAL_APPROVAL_CALLBACK})
+            query = query.replace(encoded_callback, f"redirect_uri={LOCAL_APPROVAL_CALLBACK}", 1)
         return f"{BASE_URL}/oauth2/authorize?{query}"
 
     def complete_payment(self, *, payment_id: str, code: str) -> ExecutedPayment:

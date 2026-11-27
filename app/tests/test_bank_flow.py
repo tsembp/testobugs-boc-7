@@ -248,3 +248,31 @@ async def test_checkout_through_the_bank_adapter_with_mocked_http(tmp_path):
                 "bank_reference": "sandbox-ref",
             }
     assert len(calls) == 5
+
+
+async def test_bank_badstate_ends_the_bound_attempt_without_execution(checkout):
+    client, bank = checkout
+    proposal_id = (await propose(client))["proposal_id"]
+    state = state_from(await start(client, proposal_id))
+    params = {"state": state, "error": "badstate"}
+    cookies = list(client.cookies.jar)
+    client.cookies.clear()
+    unbound = await client.get("/v1/bank/callback", params=params, follow_redirects=False)
+    assert unbound.status_code == 400
+    for cookie in cookies:
+        client.cookies.jar.set_cookie(cookie)
+    assert (await client.get(f"/v1/payments/{proposal_id}", headers=OWNER)).json()[
+        "payment_status"
+    ] == "AWAITING_BANK_APPROVAL"
+
+    result = await client.get("/v1/bank/callback", params=params, follow_redirects=False)
+    assert result.status_code == 303
+    assert (await client.get(result.headers["location"])).json() == {
+        "proposal_id": proposal_id,
+        "payment_status": "FAILED",
+        "failure_code": "BANK_BAD_STATE",
+    }
+    review = await client.get(f"/v1/payments/{proposal_id}", headers=OWNER)
+    assert review.json()["failure_code"] == "BANK_BAD_STATE"
+    assert (await callback(client, state)).status_code == 303
+    assert bank.executed == []

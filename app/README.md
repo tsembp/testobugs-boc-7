@@ -59,7 +59,7 @@ Use a fresh `ENTOLI_DB_PATH` when changing the configured demo recipient. The qu
 
 Start `POST /v1/payments/{proposal_id}/start-approval` with the owner credential **from the browser session that will follow the approval URL**. For a backend-only rehearsal, use the local API docs page or a same-origin client. Entoli sets a browser cookie when it starts approval. Follow the returned BoC URL in that browser and enter the test login and OTP at BoC. A valid return must contain the matching state. Entoli exchanges the code and executes the saved payment once, then returns the browser to the payment result. Expect `COMPLETED` only on BoC confirmation. An uncertain bank outcome requires reconciliation.
 
-The previous manual sandbox transfer completed. The application rehearsal reached the callback with a state parameter and BoC error `badstate` before execution. A successful automatic callback remains the next live check.
+A live EUR 180 sandbox checkout completed through Entoli with `CPLT`. The adapter sends the exact registered localhost callback literally in the authorization URL. The return still verifies both state and the browser session.
 
 ## Dependency licences
 
