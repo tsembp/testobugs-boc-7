@@ -55,22 +55,15 @@ For permanent free hosting use the `Dockerfile` (Render, Hugging Face Spaces, Fl
 
 A tunnel needs your laptop on and gives a new address each run. A free host gives a fixed address, so you add the connector to claude.ai once. Not deployed on a real host yet: the image was built and run locally only.
 
-1. Make two secrets on your computer and keep them out of git:
+1. Pick the service name first, for example `entoli-demo`, so you know the address (`https://entoli-demo.onrender.com`). Then, from `app/`, generate the settings. Nothing secret is printed; it writes two private files in `~/entoli-hosting/`:
    ```sh
-   python3 -c "import secrets; print('eag_' + secrets.token_urlsafe(32))"   # the connector token
-   python3 -c "import secrets; print(secrets.token_urlsafe(32))"            # the owner sign-in token
+   .venv/bin/python -m scripts.make_hosting_env --host https://entoli-demo.onrender.com
+   # add --with-bank to include the BoC sandbox settings from the repo .env (see the limits below)
    ```
-2. Create a free web service from this repo (for example Render: New, Web Service, pick the repo, **Root Directory `app`**, runtime Docker, Free instance) and set these environment variables on the host:
+2. Create a free web service from this repo (for example Render: New, Web Service, pick the repo, **Root Directory `app`**, runtime Docker, Free instance). In its environment settings paste the whole of `~/entoli-hosting/settings.env`. It sets `ENTOLI_OWNER_TOKENS` (your sign-in tokens), `ENTOLI_PROVISIONED_AGENTS` (the fixed connector tokens), `ENTOLI_SEED_DEMO` and `ENTOLI_PUBLIC_URL`.
 
-   | Variable | Value |
-   |---|---|
-   | `ENTOLI_OWNER_TOKENS` | `{"<owner sign-in token>": "maria"}` (add `"<another>": "nikos"` for Nikos) |
-   | `ENTOLI_PROVISIONED_AGENTS` | `{"<connector token>": "maria"}`. This is the fixed token behind the connector URL. |
-   | `ENTOLI_SEED_DEMO` | `1` |
-   | `ENTOLI_PUBLIC_URL` | `https://<your host address>` |
-
-   Do **not** set `ENTOLI_DEMO_LOGIN` on a public host: anyone could sign in as a demo business. You sign in by pasting your owner token.
-3. In claude.ai add the connector once with `https://<your host address>/mcp/t/<connector token>`.
+   Do **not** set `ENTOLI_DEMO_LOGIN` on a public host: anyone could sign in as a demo business. You sign in by pasting the owner token from `~/entoli-hosting/notes.txt`.
+3. In claude.ai add the connector once. The exact URL is in `~/entoli-hosting/notes.txt`.
 
 Know the limits:
 - Free instances sleep after a while without traffic and the first request then takes a minute, which can time out in claude.ai. A free uptime pinger on `/health` every 5 minutes avoids that.
