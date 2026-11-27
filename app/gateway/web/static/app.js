@@ -326,6 +326,9 @@ let shownRoute = null;
 let renderCount = 0;
 async function render() {
   clearInterval(pollTimer);
+  // The business picker lives at the bare address. Going Back to it from inside the app signs out,
+  // so the browser's Back button returns to the picker instead of bouncing to Payments.
+  if (session.token && /^#?\/?$/.test(location.hash)) { session.clear(); hideToast(); }
   chrome();
   const ticket = ++renderCount;
   if (!session.token) {
