@@ -221,40 +221,21 @@ pre { background: #fbf9f4; border: 1px solid var(--line); border-radius: var(--r
 .timeline li::before { content: ""; position: absolute; left: 25px; top: 20px; width: 12px; height: 12px; border-radius: 50%; background: var(--card); border: 2.5px solid var(--pine); z-index: 1; }
 .timeline time { display: block; color: var(--ink3); font: 500 11.5px/16px var(--mono); letter-spacing: .02em; margin-bottom: 2px; }
 
-/* ---------- sign in: brand panel + chooser ---------- */
-.signin { min-height: 100vh; display: grid; grid-template-columns: 1fr; }
+/* ---------- sign in ---------- */
+.signin { min-height: 100vh; }
 body:not(.shell) main { max-width: none; padding: 0; }
-.signin-hero { position: relative; overflow: hidden; padding: 40px 24px; background: linear-gradient(155deg, var(--pine-2), var(--pine-deep) 75%); color: #f3f1ea; display: flex; flex-direction: column; gap: 28px; }
-.signin-hero::after { content: ""; position: absolute; inset: 0; background: var(--grain); opacity: .55; mix-blend-mode: overlay; pointer-events: none; }
-.signin-hero .ring { position: absolute; right: -120px; bottom: -120px; width: 420px; height: 420px; border-radius: 50%; border: 1.5px solid rgba(243, 241, 234, .14); }
-.signin-hero .ring.r2 { right: -60px; bottom: -60px; width: 300px; height: 300px; }
-.signin-hero .brand .mark { background: #f3f1ea; box-shadow: none; }
-.signin-hero .brand .mark svg path { stroke: var(--pine-deep); }
-.signin-hero .brand .tag { color: rgba(243, 241, 234, .7); }
-.signin-hero h1 { color: #fff; font-size: clamp(34px, 4.4vw, 54px); max-width: 15ch; margin: auto 0 0; }
-.signin-hero h1 em { color: #f0c27a; }
-.signin-hero ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-width: 46ch; position: relative; z-index: 1; }
-.signin-hero li { display: flex; gap: 12px; align-items: flex-start; color: rgba(243, 241, 234, .88); font-weight: 600; }
-.signin-hero li .tick { flex: none; width: 22px; height: 22px; border-radius: 50%; background: rgba(240, 194, 122, .18); color: #f0c27a; display: grid; place-items: center; margin-top: 1px; }
-.signin-hero li .tick .ico { width: 13px; height: 13px; }
-.sticker { position: relative; z-index: 1; align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 12px; background: #f0c27a; color: var(--pine-deep); font: 700 12.5px/1 var(--sans); transform: rotate(-3deg); box-shadow: 0 10px 20px -10px rgba(0, 0, 0, .5); }
-.signin-main { padding: 40px 24px 64px; display: flex; flex-direction: column; justify-content: center; }
+.signin-main { min-height: 100vh; padding: 48px 24px 64px; display: flex; flex-direction: column; justify-content: center; }
 .signin-main .inner { width: 100%; max-width: 440px; margin: 0 auto; }
+.signin-main .brand { margin-bottom: 36px; }
 .signin-main h1 { font-size: 34px; }
 .signin-main .lede { margin-bottom: 8px; }
 .signin .biz { width: 100%; height: 68px; justify-content: flex-start; gap: 14px; text-align: left; margin-bottom: 10px; padding: 0 18px 0 12px; border-radius: var(--r-sm); border-color: var(--line); box-shadow: var(--shadow); font-size: 15.5px; }
 .signin .biz .go { margin-left: auto; color: var(--ink3); transition: transform .35s var(--spring), color var(--duration-fast) var(--ease); }
 .signin .biz:hover { border-color: var(--pine); background: #fff; transform: translateY(-2px); box-shadow: var(--shadow-lg); }
 .signin .biz:hover .go { color: var(--pine); transform: translateX(4px); }
-.signin .biz:hover .ico { transform: none; }
-.signin .biz:hover .go .ico { transform: none; }
+.signin .biz:hover .ico, .signin .biz:hover .go .ico { transform: none; }
 .signin .biz .hint { display: block; font-size: 12px; font-weight: 600; color: var(--ink3); }
 .signin form { box-shadow: none; }
-@media (min-width: 960px) {
-  .signin { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
-  .signin-hero { padding: 48px 56px; min-height: 100vh; position: sticky; top: 0; }
-  .signin-main { padding: 48px 56px; }
-}
 
 #toast { position: fixed; left: 50%; bottom: 24px; display: flex; align-items: center; gap: 12px; background: var(--ink); color: #fff; padding: 13px 20px; border-radius: 999px; max-width: 90vw; z-index: 10; font-size: 14px; font-weight: 600; box-shadow: 0 16px 36px -14px rgba(28, 33, 30, .6);
   opacity: 0; transform: translate(-50%, 16px) scale(.97); filter: blur(var(--blur-small)); will-change: transform, opacity, filter;

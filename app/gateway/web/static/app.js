@@ -42,9 +42,7 @@ const STR = {
     confirmRevoke: 'Switch off this AI connection? It stops working immediately.', noLimit: 'no limit', limitPrompt: 'New limit in EUR (empty = no limit)',
     noAgents: 'No AI connections yet.', noActivity: 'Nothing has happened yet.', loading: 'Loading…',
     tagline: 'Invoice Guard', owner: 'Owner', demoBiz: 'Demo business',
-    heroA: 'Your AI handles the invoices.', heroB: 'You keep the final say.',
-    heroPoints: ['Every proposed payment is checked against your trusted suppliers.', 'Hidden tricks in invoices and known scam accounts are blocked.', 'Nothing moves until you approve it at Bank of Cyprus.'],
-    sticker: 'BoC Fintech Hackathon 7.0', signInLede: 'Pick a business to explore the demo.',
+    signInLede: 'Pick a business to explore the demo.',
     payLede: 'What your AI proposed, checked against your trusted suppliers.',
     invLede: 'Upload a PDF and Entoli reads it. Your AI can only pay invoices listed here.',
     actLede: 'Every proposal, decision and block, newest first.',
@@ -87,9 +85,7 @@ const STR = {
     confirmRevoke: 'Να απενεργοποιηθεί αυτή η σύνδεση AI; Σταματά αμέσως.', noLimit: 'χωρίς όριο', limitPrompt: 'Νέο όριο σε EUR (κενό = χωρίς όριο)',
     noAgents: 'Δεν υπάρχουν συνδέσεις AI ακόμη.', noActivity: 'Δεν έχει γίνει τίποτα ακόμη.', loading: 'Φόρτωση…',
     tagline: 'Invoice Guard', owner: 'Ιδιοκτήτης', demoBiz: 'Επιχείρηση demo',
-    heroA: 'Το AI σας χειρίζεται τα τιμολόγια.', heroB: 'Η τελική απόφαση μένει σε εσάς.',
-    heroPoints: ['Κάθε προτεινόμενη πληρωμή ελέγχεται με τους έμπιστους προμηθευτές σας.', 'Κρυφά κόλπα στα τιμολόγια και γνωστοί λογαριασμοί απάτης μπλοκάρονται.', 'Τίποτα δεν πληρώνεται μέχρι να εγκρίνετε στην Τράπεζα Κύπρου.'],
-    sticker: 'BoC Fintech Hackathon 7.0', signInLede: 'Επιλέξτε μια επιχείρηση για να δείτε το demo.',
+    signInLede: 'Επιλέξτε μια επιχείρηση για να δείτε το demo.',
     payLede: 'Ό,τι πρότεινε το AI σας, ελεγμένο με τους έμπιστους προμηθευτές σας.',
     invLede: 'Ανεβάστε ένα PDF και το Entoli το διαβάζει. Το AI σας πληρώνει μόνο τιμολόγια αυτής της λίστας.',
     actLede: 'Κάθε πρόταση, απόφαση και μπλοκάρισμα, τα νεότερα πρώτα.',
@@ -377,14 +373,9 @@ async function renderSignIn() {
       }, avatar(b.name), h('span', {}, b.name, h('span', { class: 'hint' }, t('demoBiz'))), h('span', { class: 'go' }, icon('arrow')))));
     }
   } catch { /* demo sign-in is optional */ }
-  view.replaceChildren(h('div', { class: 'signin stack' },
-    h('section', { class: 'signin-hero' },
-      h('span', { class: 'ring' }), h('span', { class: 'ring r2' }),
-      h('div', { class: 'brand' }, brand()),
-      h('h1', {}, t('heroA'), ' ', h('em', {}, t('heroB'))),
-      h('ul', {}, t('heroPoints').map((point) => h('li', {}, h('span', { class: 'tick' }, icon('check')), point))),
-      h('span', { class: 'sticker' }, icon('shield'), t('sticker'))),
+  view.replaceChildren(h('div', { class: 'signin' },
     h('section', { class: 'signin-main' }, h('div', { class: 'inner stack' },
+      h('div', { class: 'brand' }, brand()),
       h('div', { class: 'page-head' }, h('h1', {}, t('signInTitle')), h('p', { class: 'lede' }, t('signInLede'))), businesses,
       h('h2', {}, t('orPaste')),
       h('form', { onsubmit: (e) => { e.preventDefault(); if (tokenInput.value.trim()) finish(tokenInput.value.trim()); } },
@@ -430,7 +421,7 @@ function paymentCard(p, refresh) {
     const line = { in_progress: t('inProgressLine'), rejected: t('rejectedLine'), failed: t('failedLine'), reconcile: t('reconcileLine') }[p.state];
     if (line) note.push(h('p', { class: 'reason' }, line));
   }
-  if (r.hidden_text) note.push(h('div', { class: 'hidden-box' }, icon('eyeoff'), h('strong', {}, t('hiddenTitle')), h('span', { class: 'quote' }, '“', r.hidden_text, '”')));
+  if (r.hidden_text) note.push(h('div', { class: 'hidden-box' }, icon('eyeoff'), h('strong', {}, t('hiddenTitle')), h('span', { class: 'quote' }, r.hidden_text)));
   return h('article', { class: 'card ' + p.state },
     who(r.supplier_name, r.invoice_no + ' · ' + r.masked_recipient),
     h('div', { class: 'c-amount' }, eur(r.amount_minor)),
@@ -523,7 +514,7 @@ function invoiceForm({ suppliers, values, uploadId, hiddenText, onDone, invoiceI
       } catch (error) { showError(err, error.message); }
     },
   },
-    hiddenText ? h('div', { class: 'hidden-box' }, h('strong', {}, t('pdfHidden')), '“', hiddenText, '”') : null,
+    hiddenText ? h('div', { class: 'hidden-box' }, icon('eyeoff'), h('strong', {}, t('pdfHidden')), h('span', { class: 'quote' }, hiddenText)) : null,
     h('label', { for: 'f-sup' }, t('supplier')), supplierSelect, name, number,
     h('div', { class: 'grid' }, h('div', {}, bankField), h('div', {}, amountField)),
     accountField, hint, err,
