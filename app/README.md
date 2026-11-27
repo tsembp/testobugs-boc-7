@@ -60,7 +60,7 @@ A tunnel needs your laptop on and gives a new address each run. A free host give
    .venv/bin/python -m scripts.make_hosting_env --host https://entoli-demo.onrender.com
    # add --with-bank to include the BoC sandbox settings from the repo .env (see the limits below)
    ```
-2. Create a free web service from this repo (for example Render: New, Web Service, pick the repo, **Root Directory `app`**, runtime Docker, Free instance). In its environment settings paste the whole of `~/entoli-hosting/settings.env`. It sets `ENTOLI_OWNER_TOKENS` (your sign-in tokens), `ENTOLI_PROVISIONED_AGENTS` (the fixed connector tokens), `ENTOLI_SEED_DEMO` and `ENTOLI_PUBLIC_URL`.
+2. **Render Blueprint (easiest):** `render.yaml` at the repo root describes the free Docker service. In Render choose New, **Blueprint**, pick the repo, and paste the values it asks for (`ENTOLI_OWNER_TOKENS`, `ENTOLI_PROVISIONED_AGENTS`, `ENTOLI_PUBLIC_URL`) from `settings.env`. The service name in `render.yaml` must match the `--host` you gave in step 1. Or create the service by hand (for example Render: New, Web Service, pick the repo, **Root Directory `app`**, runtime Docker, Free instance). In its environment settings paste the whole of `~/entoli-hosting/settings.env`. It sets `ENTOLI_OWNER_TOKENS` (your sign-in tokens), `ENTOLI_PROVISIONED_AGENTS` (the fixed connector tokens), `ENTOLI_SEED_DEMO` and `ENTOLI_PUBLIC_URL`.
 
    Do **not** set `ENTOLI_DEMO_LOGIN` on a public host: anyone could sign in as a demo business. You sign in by pasting the owner token from `~/entoli-hosting/notes.txt`.
 3. In claude.ai add the connector once. The exact URL is in `~/entoli-hosting/notes.txt`.
