@@ -121,13 +121,65 @@ function parseEuros(text) {
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null;
 }
 
+// ---------------------------------------------------------------- motion helpers
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ms = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
+
+// Remove, reflow, re-add: lets a one-shot animation class play again on the same element.
+function replay(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+// Blocks of a fresh page rise in one after another; rows inside a ledger or timeline follow.
+function enterPage(root) {
+  let i = 0;
+  const walk = (parent) => {
+    for (const el of parent.children) {
+      if (el.classList.contains('stack')) { walk(el); continue; }
+      el.style.setProperty('--i', i++);
+      el.classList.add('rise');
+      for (const list of el.matches('.ledger, .timeline') ? [el] : el.querySelectorAll('.ledger, .timeline')) {
+        [...list.children].forEach((row, n) => { row.style.setProperty('--i', i + n); row.classList.add('row-in'); });
+      }
+    }
+  };
+  walk(root);
+}
+
+function showError(box, message) {
+  box.textContent = message;
+  box.hidden = false;
+  replay(box, 'is-shown');
+  const form = box.closest('form');
+  if (form) replay(form, 'shake');
+}
+
+const checkIcon = () => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '12'); svg.setAttribute('height', '12'); svg.setAttribute('viewBox', '0 0 12 12'); svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M2.5 6.2 5 8.5l4.5-5'); path.setAttribute('fill', 'none'); path.setAttribute('stroke', '#fff');
+  path.setAttribute('stroke-width', '1.8'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  return h('span', { class: 'toast-check' }, svg);
+};
+
 let toastTimer;
-function toast(message) {
+function toast(message, { ok = false } = {}) {
   const el = document.getElementById('toast');
-  el.textContent = message;
-  el.hidden = false;
+  el.replaceChildren(...(ok ? [checkIcon()] : []), h('span', {}, message));
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
+  if (el.hidden) { el.hidden = false; void el.offsetWidth; }
+  el.classList.add('is-open');
+  toastTimer = setTimeout(hideToast, 6000);
+}
+function hideToast() {
+  const el = document.getElementById('toast');
+  clearTimeout(toastTimer);
+  el.classList.remove('is-open');
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms('--duration-fast'));
 }
 
 async function api(path, { method = 'GET', json, body, headers = {} } = {}) {
@@ -154,7 +206,7 @@ function currentRoute() {
 
 function signOut() {
   session.clear();
-  document.getElementById('toast').hidden = true;
+  hideToast();
   clearInterval(pollTimer);
   render();
 }
@@ -167,18 +219,62 @@ function chrome() {
   document.getElementById('signout').textContent = t('signOut');
   document.getElementById('lang').textContent = lang === 'en' ? 'Ελληνικά' : 'English';
   const { name } = currentRoute();
-  document.getElementById('nav').replaceChildren(
-    ...Object.keys(routes).map((key) => h('a', { href: '#/' + key, class: key === name ? 'on' : '' }, t(key))),
-  );
+  const nav = document.getElementById('nav');
+  if (!nav.children.length) {
+    nav.append(h('span', { class: 'nav-pill', 'aria-hidden': 'true' }), ...Object.keys(routes).map((key) => h('a', { href: '#/' + key, 'data-route': key })));
+  }
+  for (const link of nav.querySelectorAll('a')) {
+    link.textContent = t(link.dataset.route);
+    link.classList.toggle('on', link.dataset.route === name);
+    if (link.dataset.route === name) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
+  movePill(!session.token);
 }
 
+// The active-page highlight slides between nav links. It jumps without a transition on first paint and on resize.
+function movePill(reset = false) {
+  const nav = document.getElementById('nav');
+  const pill = nav.querySelector('.nav-pill');
+  const on = nav.querySelector('a.on');
+  if (!pill) return;
+  if (reset || !on || !on.offsetWidth) { pill.dataset.placed = ''; pill.classList.remove('is-on'); return; }
+  const jump = !pill.dataset.placed;
+  if (jump) pill.style.transition = 'none';
+  pill.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+  pill.style.width = on.offsetWidth + 'px';
+  pill.style.height = on.offsetHeight + 'px';
+  pill.classList.add('is-on');
+  if (jump) { void pill.offsetWidth; pill.style.transition = ''; pill.dataset.placed = '1'; }
+}
+window.addEventListener('resize', () => { const pill = document.querySelector('.nav-pill'); if (pill) pill.dataset.placed = ''; movePill(); });
+
+const skeleton = () => h('div', { class: 'skel', 'aria-hidden': 'true' }, h('div', { class: 'bar h' }),
+  h('div', { class: 'rows' }, [1, 2, 3].map(() => h('div', {}, h('div', { class: 'bar' }), h('div', { class: 'bar' })))));
+
+// A page change animates; a refresh of the same page (save, cancel, language) stays still.
+let shownRoute = null;
+let renderCount = 0;
 async function render() {
   clearInterval(pollTimer);
   chrome();
-  if (!session.token) return renderSignIn();
+  const ticket = ++renderCount;
+  if (!session.token) {
+    shownRoute = null;
+    await renderSignIn();
+    if (ticket === renderCount && !reducedMotion()) enterPage(view);
+    return;
+  }
   const { name, query } = currentRoute();
-  view.replaceChildren(h('p', { class: 'muted' }, t('loading')));
+  const fresh = name !== shownRoute;
+  shownRoute = name;
+  if (fresh) view.classList.add('is-leaving');
+  const slow = setTimeout(() => { if (ticket === renderCount) { view.classList.remove('is-leaving'); view.replaceChildren(skeleton()); } }, 160);
   try { await routes[name](query); } catch (error) { view.replaceChildren(h('div', { class: 'notice bad' }, error.message)); }
+  clearTimeout(slow);
+  if (ticket !== renderCount) return;
+  view.classList.remove('is-leaving');
+  if (fresh && !reducedMotion()) enterPage(view);
+  if (fresh) window.scrollTo({ top: 0 });
 }
 
 document.getElementById('signout').addEventListener('click', signOut);
@@ -206,7 +302,7 @@ async function renderSignIn() {
       session.set(token, (await check.json()).name);
       location.hash = '#/home';
       render();
-    } catch (e) { session.clear(); error.hidden = false; error.textContent = t('badToken'); }
+    } catch (e) { session.clear(); showError(error, t('badToken')); }
   };
   const businesses = h('div', {});
   try {
@@ -214,14 +310,16 @@ async function renderSignIn() {
     if (demo.ok) {
       const { businesses: list } = await demo.json();
       businesses.append(h('h2', {}, t('pickBusiness')), ...list.map((b) => h('button', {
-        class: 'biz', type: 'button', onclick: async () => {
+        class: 'biz', type: 'button', onclick: async (event) => {
+          const button = event.currentTarget;
+          button.classList.add('busy');
           const res = await fetch('/v1/demo/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ owner_id: b.owner_id }) });
-          if (res.ok) finish((await res.json()).token);
+          if (res.ok) finish((await res.json()).token); else button.classList.remove('busy');
         },
       }, b.name)));
     }
   } catch { /* demo sign-in is optional */ }
-  view.replaceChildren(h('div', { class: 'signin' },
+  view.replaceChildren(h('div', { class: 'signin stack' },
     h('h1', {}, t('signInTitle')), businesses,
     h('h2', {}, t('orPaste')),
     h('form', { onsubmit: (e) => { e.preventDefault(); if (tokenInput.value.trim()) finish(tokenInput.value.trim()); } },
@@ -236,7 +334,8 @@ function paymentCard(p, refresh) {
   const act = (fn) => async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
-    try { await fn(); } catch (e) { if (e.message) toast(e.message); button.disabled = false; }
+    button.classList.add('busy');
+    try { await fn(); } catch (e) { if (e.message) toast(e.message); button.disabled = false; button.classList.remove('busy'); }
   };
   const bank = act(async () => {
     const started = await api(`/v1/payments/${p.proposal_id}/start-approval`, { method: 'POST' });
@@ -276,15 +375,16 @@ function paymentCard(p, refresh) {
 }
 
 async function renderHome(query) {
-  const holder = h('div', {});
-  view.replaceChildren(...(location.hostname === 'localhost' ? [] : [h('div', { class: 'notice warn' }, t('useLocalhost'))]), holder);
+  const holder = h('div', { class: 'stack' });
   const paidId = query.get('paid');
   if (paidId) {
     history.replaceState(null, '', '#/home');
     toast(t('bankReturn'));
-    api('/v1/payments/' + paidId).then((p) => toast(p.state === 'paid' ? t('paidToast', p.bank_reference || '') : t('state.' + p.state))).catch(() => {});
+    api('/v1/payments/' + paidId).then((p) => (p.state === 'paid' ? toast(t('paidToast', p.bank_reference || ''), { ok: true }) : toast(t('state.' + p.state)))).catch(() => {});
   }
   let last = '';
+  let seen = null; // proposal_id -> state from the previous draw, to mark what changed while the owner watched
+  let figs = [];
   const draw = async () => {
     const data = await api('/v1/payments');
     const signature = JSON.stringify(data) + lang;
@@ -292,11 +392,21 @@ async function renderHome(query) {
     last = signature;
     const s = data.summary;
     const parts = [[s.paid, t('paid')], [s.ready, t('ready')], [s.needs_you, t('needsYou')], [s.blocked, t('scamBlocked')], [eur(s.lost_minor), t('lost')]];
-    const stats = h('div', { class: 'status stats' }, parts.map(([n, label]) => h('span', { class: 'stat' }, h('span', { class: 'fig' }, n), ' ', h('span', { class: 'lab' }, label))));
+    const stats = h('div', { class: 'status stats' }, parts.map(([n, label], i) => h('span', { class: 'stat' },
+      h('span', { class: 'fig' + (seen && figs[i] !== String(n) ? ' bump' : '') }, n), ' ', h('span', { class: 'lab' }, label))));
+    figs = parts.map(([n]) => String(n));
+    const cards = data.payments.map((p) => {
+      const card = paymentCard(p, draw);
+      if (seen && !seen.has(p.proposal_id)) card.classList.add('row-in');
+      else if (seen && seen.get(p.proposal_id) !== p.state) card.classList.add('changed');
+      return card;
+    });
+    seen = new Map(data.payments.map((p) => [p.proposal_id, p.state]));
     holder.replaceChildren(h('h1', {}, t('payments')), stats, h('p', { class: 'statnote' }, t('homeNote')),
-      data.payments.length ? h('div', { class: 'ledger' }, data.payments.map((p) => paymentCard(p, draw))) : h('div', { class: 'empty' }, t('noPayments')));
+      cards.length ? h('div', { class: 'ledger' }, cards) : h('div', { class: 'empty' }, t('noPayments')));
   };
   await draw();
+  view.replaceChildren(...(location.hostname === 'localhost' ? [] : [h('div', { class: 'notice warn' }, t('useLocalhost'))]), holder);
   pollTimer = setInterval(() => { if (!document.hidden) draw().catch(() => {}); }, 2000);
 }
 
@@ -336,14 +446,14 @@ function invoiceForm({ suppliers, values, uploadId, hiddenText, onDone, invoiceI
     onsubmit: async (e) => {
       e.preventDefault();
       const cents = parseEuros(amountField[1].value);
-      if (!cents) { err.hidden = false; err.textContent = t('amount'); return; }
+      if (!cents) { showError(err, t('amount')); return; }
       const body = { supplier_id: supplierSelect.value || null, supplier_name: name[1].value, invoice_no: number[1].value,
         bank_id: bankField[1].value, account_id: accountField[1].value, amount_minor: cents };
       if (uploadId) body.upload_id = uploadId;
       try {
         await api(invoiceId ? '/v1/invoices/' + invoiceId : '/v1/invoices', { method: invoiceId ? 'PUT' : 'POST', json: body });
         onDone();
-      } catch (error) { err.hidden = false; err.textContent = error.message; }
+      } catch (error) { showError(err, error.message); }
     },
   },
     hiddenText ? h('div', { class: 'hidden-box' }, h('strong', {}, t('pdfHidden')), '“', hiddenText, '”') : null,
@@ -361,11 +471,11 @@ async function renderInvoices() {
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files[0];
     if (!file) return;
-    slot.replaceChildren(h('p', { class: 'muted' }, t('readingPdf')));
+    slot.replaceChildren(h('p', { class: 'muted swap-in' }, t('readingPdf')));
     try {
       const out = await api('/v1/invoices/extract', { method: 'POST', body: await file.arrayBuffer(), headers: { 'Content-Type': 'application/pdf' } });
-      slot.replaceChildren(h('p', { class: 'muted' }, t('fillIn')),
-        invoiceForm({ suppliers, values: out.prefill, uploadId: out.upload_id, hiddenText: out.hidden_text, onDone: reload }));
+      slot.replaceChildren(h('div', { class: 'swap-in' }, h('p', { class: 'muted' }, t('fillIn')),
+        invoiceForm({ suppliers, values: out.prefill, uploadId: out.upload_id, hiddenText: out.hidden_text, onDone: reload })));
     } catch (error) { slot.replaceChildren(h('div', { class: 'notice bad' }, error.message)); }
   });
   const items = invoices.map((i) => {
@@ -379,7 +489,7 @@ async function renderInvoices() {
         i.has_pdf ? h('button', { class: 'ghost small', onclick: () => openPdf(i.invoice_id).catch((e) => toast(e.message)) }, t('viewPdf')) : null,
         i.status === 'unpaid' ? h('button', { class: 'ghost small', onclick: async () => {
           const full = await api('/v1/invoices/' + i.invoice_id);
-          row.replaceChildren(invoiceForm({ suppliers, values: full, invoiceId: i.invoice_id, hiddenText: '', onDone: reload }));
+          row.replaceChildren(h('div', { class: 'swap-in', style: 'grid-column: 1 / -1' }, invoiceForm({ suppliers, values: full, invoiceId: i.invoice_id, hiddenText: '', onDone: reload })));
         } }, t('edit')) : null));
     return row;
   });
@@ -407,7 +517,7 @@ function supplierForm(existing, onDone) {
           json: { name: name[1].value, bank_id: bank[1].value, account_id: account[1].value, avg_amount_minor: avg },
         });
         onDone();
-      } catch (error) { err.hidden = false; err.textContent = error.message; }
+      } catch (error) { showError(err, error.message); }
     },
   }, name, h('div', { class: 'grid' }, h('div', {}, bank), h('div', {}, usual)), account, err,
   h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, t('save')),
@@ -423,7 +533,7 @@ async function renderSuppliers() {
       who(s.name, s.bank_id + ' · ' + s.masked_account),
       h('div', { class: 'c-amount' }, s.avg_amount_minor ? eur(s.avg_amount_minor) : ''),
       h('div', { class: 'c-state' }, s.avg_amount_minor ? h('span', { class: 'state' }, t('usuallyShort')) : null),
-      h('div', { class: 'c-actions' }, h('button', { class: 'ghost small', onclick: () => row.replaceChildren(supplierForm(s, reload)) }, t('edit'))));
+      h('div', { class: 'c-actions' }, h('button', { class: 'ghost small', onclick: () => row.replaceChildren(h('div', { class: 'swap-in', style: 'grid-column: 1 / -1' }, supplierForm(s, reload))) }, t('edit'))));
     return row;
   });
   view.replaceChildren(h('h1', {}, t('trusted')), h('p', { class: 'muted' }, t('trustedHelp')), (items.length ? h('div', { class: 'ledger' }, items) : null),
@@ -434,7 +544,7 @@ async function renderSuppliers() {
 function copyButton(text) {
   const get = typeof text === 'function' ? text : () => text;
   const b = h('button', { class: 'small', type: 'button', onclick: async () => {
-    try { await navigator.clipboard.writeText(get()); b.textContent = t('copied'); } catch { toast(get()); }
+    try { await navigator.clipboard.writeText(get()); b.textContent = t('copied'); replay(b, 'swap-in'); } catch { toast(get()); }
   } }, t('copy'));
   return b;
 }
@@ -489,10 +599,10 @@ async function renderAi() {
       const cents = limit.value.trim() ? parseEuros(limit.value) : null;
       try {
         const agent = await api('/v1/agents', { method: 'POST', json: { name: name.value, max_payment_minor: cents } });
-        created.replaceChildren(connectorPanel(agent.token, cfg.public_url));
+        created.replaceChildren(h('div', { class: 'swap-in' }, connectorPanel(agent.token, cfg.public_url)));
         name.value = ''; limit.value = ''; err.hidden = true;
         list.replaceChildren(...(await agentRows()));
-      } catch (error) { err.hidden = false; err.textContent = error.message; }
+      } catch (error) { showError(err, error.message); }
     },
   }, h('label', { for: 'a-name' }, t('connectionName')), name, h('label', { for: 'a-lim' }, t('limit')), limit, err,
   h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, t('createConnection'))));

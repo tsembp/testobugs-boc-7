@@ -50,6 +50,7 @@ Setup, commands, sample request, and environment names are in the [backend READM
 
 ## Verification recorded
 
+- Owner UI motion pass (branch `feature/owner-ui-motion`, 2026-11-27): light theme only, page and row transitions, sliding nav highlight, skeleton loading, toast with success check, busy buttons, form error shake, live-change highlight on payments. Frontend files only; 103 backend tests still pass (Python 3.13). Checked by hand in a browser at desktop, 1024px and 375px widths with seeded demo data.
 - Invoice Guard: 95 tests pass offline (`python -m pytest -q` from `app/`, Python 3.12). A Playwright run in Chrome with the real MCP stdio server and a MOCKED bank covered: AI proposes six invoices, home shows 4 ready / 1 needs you / 1 blocked with the red hidden-text box, approve through the mocked bank to Paid with a reference, Nikos blocked by the shared list, tricked PDF upload, Greek toggle, revoke makes the next MCP call fail.
 
 - TDD began with missing-module failures for the proposal repository, BoC adapter, and integrated bank flow.
