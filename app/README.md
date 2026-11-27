@@ -29,6 +29,7 @@ Open **http://localhost:8000** (not 127.0.0.1: the bank returns to `localhost`).
 | `ENTOLI_DB_PATH` | SQLite file. Uploaded and demo PDFs live in a `files` folder next to it. |
 | `ENTOLI_GATEWAY_URL`, `ENTOLI_AGENT_TOKEN` | Read by the local stdio MCP server only. |
 | `ENTOLI_PUBLIC_URL` | Public address shown in the connector panel. `scripts/share.sh` sets it. |
+| `ENTOLI_PROVISIONED_AGENTS` | JSON `{"eag_...": "<owner_id>"}`: fixed connector tokens that survive restarts (hosted copies). |
 | `ENTOLI_ALLOW_REMOTE_UI` | `1` lets non-localhost hosts reach the owner screens and REST API (real deployment only). |
 
 Generate the demo PDFs alone with `python -m scripts.make_demo_invoices [folder]`.
@@ -49,6 +50,25 @@ Open **http://localhost:8000** (the owner screens never leave your computer), go
 - Whether your Claude plan allows custom connectors is UNVERIFIED here: check Settings → Connectors.
 
 For permanent free hosting use the `Dockerfile` (Render, Hugging Face Spaces, Fly and similar): set `ENTOLI_OWNER_TOKENS` and `ENTOLI_PUBLIC_URL`. Data lives in `/tmp` and is lost on restart. The bank approval will not work there unless the host's address is a redirect URI registered with BoC, so run the bank step from localhost.
+
+### Host it permanently (connect the connector once)
+
+A tunnel needs your laptop on and gives a new address each run. A free host gives a fixed address, so you add the connector to claude.ai once. Not deployed on a real host yet: the image was built and run locally only.
+
+1. Pick the service name first, for example `entoli-demo`, so you know the address (`https://entoli-demo.onrender.com`). Then, from `app/`, generate the settings. Nothing secret is printed; it writes two private files in `~/entoli-hosting/`:
+   ```sh
+   .venv/bin/python -m scripts.make_hosting_env --host https://entoli-demo.onrender.com
+   # add --with-bank to include the BoC sandbox settings from the repo .env (see the limits below)
+   ```
+2. **Render Blueprint (easiest):** `render.yaml` at the repo root describes the free Docker service. In Render choose New, **Blueprint**, pick the repo, and paste the values it asks for (`ENTOLI_OWNER_TOKENS`, `ENTOLI_PROVISIONED_AGENTS`, `ENTOLI_PUBLIC_URL`) from `settings.env`. The service name in `render.yaml` must match the `--host` you gave in step 1. Or create the service by hand (for example Render: New, Web Service, pick the repo, **Root Directory `app`**, runtime Docker, Free instance). In its environment settings paste the whole of `~/entoli-hosting/settings.env`. It sets `ENTOLI_OWNER_TOKENS` (your sign-in tokens), `ENTOLI_PROVISIONED_AGENTS` (the fixed connector tokens), `ENTOLI_SEED_DEMO` and `ENTOLI_PUBLIC_URL`.
+
+   Do **not** set `ENTOLI_DEMO_LOGIN` on a public host: anyone could sign in as a demo business. You sign in by pasting the owner token from `~/entoli-hosting/notes.txt`.
+3. In claude.ai add the connector once. The exact URL is in `~/entoli-hosting/notes.txt`.
+
+Know the limits:
+- Free instances sleep after a while without traffic and the first request then takes a minute, which can time out in claude.ai. A free uptime pinger on `/health` every 5 minutes avoids that.
+- Data is not kept across restarts. Demo data is re-seeded and the fixed connector token is re-registered, but payments and any other connections are lost. To cancel the fixed connector for good, remove it from the host settings.
+- **The bank step is optional and UNVERIFIED there.** It needs the bank variables above, `BOC_REDIRECT_URI=https://<host>/v1/bank/callback`, and that same URL added under the sandbox portal's My apps, Edit app, OAuth Redirect URL. Only the localhost callback has been tested with BoC.
 
 ### Connect Claude Desktop (local)
 
