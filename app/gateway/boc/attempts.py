@@ -1,5 +1,6 @@
 import sqlite3
 import time
+from collections.abc import Callable
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -99,6 +100,7 @@ class AttemptRepository:
         self, *, proposal_id: str, owner_id: str, purchase_id: str, quote_id: str,
         bank_id: str, account_id: str, amount_minor: int, currency: str, reference: str,
         browser_hash: str, state_hash: str, expires_at: float,
+        has_conflict: Callable[[sqlite3.Connection], bool] | None = None,
     ) -> Attempt | None:
         with self._connection() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -113,6 +115,8 @@ class AttemptRepository:
             existing = self._find(db, "proposal_id = ?", (proposal_id,))
             if existing:
                 return existing
+            if has_conflict and has_conflict(db):
+                raise AttemptConflict
             try:
                 db.execute(
                     """

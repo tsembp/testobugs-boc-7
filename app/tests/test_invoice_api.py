@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
+from gateway.db import session
 from gateway.main import create_app
 
 TOKENS = {"tok-maria": "maria", "tok-nikos": "nikos", "tok-kiosk": "kiosk"}
@@ -54,7 +55,9 @@ class World:
         return {i["invoice_no"]: i for i in self.client.get("/v1/invoices", headers=owner).json()["invoices"]}
 
     def propose(self, agent, owner, invoice_no, *, account=None, amount=None, key=None):
-        invoice = self.invoices(owner)[invoice_no]
+        return self.propose_record(agent, self.invoices(owner)[invoice_no], account=account, amount=amount, key=key)
+
+    def propose_record(self, agent, invoice, *, account=None, amount=None, key=None):
         self.keys += 1
         response = self.client.post(
             "/v1/invoice-payments",
@@ -137,6 +140,98 @@ def test_duplicate_invoice_holds_but_a_rejected_one_can_be_proposed_again(world)
     world.client.post(f"/v1/payments/{second['proposal_id']}/decision", headers=MARIA, json={"action": "reject"})
     third = world.propose(ai, MARIA, "FD-8841").json()
     assert third["decision"] == "CLEAR"
+
+
+def reupload_invoice(world, invoice, invoice_no=None):
+    fields = {key: invoice[key] for key in (
+        "supplier_id", "supplier_name", "invoice_no", "bank_id", "account_id", "amount_minor",
+    )}
+    fields["invoice_no"] = invoice_no or invoice["invoice_no"]
+    response = world.client.post("/v1/invoices", headers=MARIA, json=fields)
+    assert response.status_code == 201
+    upload = response.json()
+    assert upload["invoice_id"] != invoice["invoice_id"]
+    return upload
+
+
+@pytest.mark.parametrize("bank_status", ["AWAITING_BANK_APPROVAL", "COMPLETED", "NEEDS_RECONCILIATION"])
+def test_reuploaded_confirmed_duplicate_is_never_overridable(world, bank_status):
+    ai, _ = world.agent()
+    invoice = world.invoices(MARIA)["FD-8841"]
+    first = world.propose_record(ai, invoice).json()
+    approval = world.start(first["proposal_id"])
+    assert approval.status_code == 200
+    if bank_status != "AWAITING_BANK_APPROVAL":
+        world.app.state.attempts.finish(
+            first["proposal_id"], previous_status="AWAITING_BANK_APPROVAL", status=bank_status,
+        )
+
+    upload = reupload_invoice(world, invoice, invoice_no="fd-\u200b8841")
+    duplicate = world.propose_record(ai, upload).json()
+    assert duplicate["decision"] == "BLOCK"
+    assert [reason["code"] for reason in duplicate["reasons"]] == ["CONFIRMED_DUPLICATE_INVOICE"]
+    path = f"/v1/payments/{duplicate['proposal_id']}"
+    assert world.client.post(f"{path}/decision", headers=MARIA, json={"action": "approve"}).status_code == 409
+    assert world.start(duplicate["proposal_id"]).status_code == 409
+    assert len(world.bank.started) == 1
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_failed_or_expired_bank_attempt_allows_a_fresh_proposal(world, expired):
+    ai, _ = world.agent()
+    invoice = world.invoices(MARIA)["FD-8841"]
+    first = world.propose_record(ai, invoice).json()
+    assert world.start(first["proposal_id"]).status_code == 200
+    attempts = world.app.state.attempts
+    if expired:
+        with session(attempts.db_path) as db:
+            db.execute("UPDATE bank_attempts SET approval_expires_at = 0 WHERE proposal_id = ?",
+                       (first["proposal_id"],))
+    else:
+        attempts.finish(first["proposal_id"], previous_status="AWAITING_BANK_APPROVAL", status="FAILED")
+
+    fresh = world.propose_record(ai, reupload_invoice(world, invoice)).json()
+    assert fresh["decision"] == "CLEAR"
+    assert world.start(fresh["proposal_id"]).status_code == 200
+    assert len(world.bank.started) == 2
+
+
+def test_a_previously_approved_duplicate_is_rechecked_before_bank_handoff(world):
+    ai, _ = world.agent()
+    invoice = world.invoices(MARIA)["CB-2026-118"]
+    first = world.propose_record(ai, invoice).json()
+    second = world.propose_record(ai, reupload_invoice(world, invoice)).json()
+    for proposal in (first, second):
+        path = f"/v1/payments/{proposal['proposal_id']}/decision"
+        assert world.client.post(path, headers=MARIA, json={"action": "approve"}).status_code == 200
+
+    assert world.start(first["proposal_id"]).status_code == 200
+    path = f"/v1/payments/{second['proposal_id']}"
+    assert world.client.post(f"{path}/decision", headers=MARIA, json={"action": "approve"}).status_code == 409
+    assert world.start(second["proposal_id"]).status_code == 409
+    updated = world.view(MARIA, second["proposal_id"])
+    assert updated["decision"] == "BLOCK" and updated["owner_decision"] is None
+    assert updated["reasons"][0]["code"] == "CONFIRMED_DUPLICATE_INVOICE"
+    assert len(world.bank.started) == 1
+
+
+def test_reservation_rechecks_duplicates_after_both_requests_pass_review(world, monkeypatch):
+    ai, _ = world.agent()
+    invoice = world.invoices(MARIA)["CB-2026-118"]
+    first = world.propose_record(ai, invoice).json()
+    second = world.propose_record(ai, reupload_invoice(world, invoice)).json()
+    prepared = {}
+    guard = world.app.state.invoice_guard
+    for proposal in (first, second):
+        pid = proposal["proposal_id"]
+        path = f"/v1/payments/{pid}/decision"
+        assert world.client.post(path, headers=MARIA, json={"action": "approve"}).status_code == 200
+        prepared[pid] = guard.approvable(pid, "maria")
+    monkeypatch.setattr(guard, "approvable", lambda pid, _owner: prepared[pid])
+
+    assert world.start(first["proposal_id"]).status_code == 200
+    assert world.start(second["proposal_id"]).status_code == 409
+    assert len(world.bank.started) == 1
 
 
 def test_agent_limit_holds_payments_over_it(world):

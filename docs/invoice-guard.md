@@ -19,6 +19,7 @@ All reasons are returned. Any BLOCK blocks, otherwise any HOLD holds, otherwise 
 
 | Result | Code | Fires when |
 |---|---|---|
+| BLOCK | `CONFIRMED_DUPLICATE_INVOICE` | another proposal for the same supplier invoice has a completed, active, or uncertain bank attempt |
 | BLOCK | `SCAM_REPORTED` | 2 or more businesses reported the account, or this business did |
 | BLOCK | `BANK_ACCOUNT_CHANGED` | the invoice's account differs from the supplier's saved account |
 | BLOCK | `HIDDEN_INSTRUCTIONS` | the PDF has white, tiny (<4 pt) or off-page text. The text is returned. |
@@ -26,10 +27,12 @@ All reasons are returned. Any BLOCK blocks, otherwise any HOLD holds, otherwise 
 | HOLD | `SCAM_REPORTED` | exactly one other business reported the account |
 | HOLD | `NEW_SUPPLIER` | no supplier of that name (or link) in the owner's list |
 | HOLD | `UNUSUAL_AMOUNT` | more than 2x the supplier's usual amount |
-| HOLD | `DUPLICATE_INVOICE` | same supplier and invoice number already proposed or paid (rejected or failed ones don't count) |
+| HOLD | `DUPLICATE_INVOICE` | the supplier invoice is already in an open proposal without a bank attempt |
 | HOLD | `OVER_AGENT_LIMIT` | above the optional limit the owner set for that agent |
 
 Stored values come from the **invoice**, not from the AI. Supplier matching uses the linked supplier or the same name, so leaving the link empty cannot skip the checks. Account IDs keep their case and are compared exactly.
+
+Duplicate detection is scoped by business. It compares the supplier and a normalized invoice number across uploads. Terminal failures and expired, unexecuted approvals allow a fresh proposal. The bank reservation repeats the confirmed duplicate check in the same SQLite transaction used to reserve the attempt.
 
 Auto-report: a BLOCK for `BANK_ACCOUNT_CHANGED` or `HIDDEN_INSTRUCTIONS` adds the invoice's account to the shared list. The list stores `HMAC(ENTOLI_FLAG_SECRET, bank:account)` and never reveals which business reported.
 

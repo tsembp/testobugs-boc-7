@@ -39,11 +39,15 @@ class Context:
     supplier: KnownSupplier | None = None
     scam: ScamStatus = field(default_factory=ScamStatus)
     duplicate_invoice: bool = False
+    confirmed_duplicate: bool = False
     agent_limit_minor: int | None = None
 
 
 # Display order, also the order reasons are returned in.
-BLOCK_CODES = ("SCAM_REPORTED", "BANK_ACCOUNT_CHANGED", "HIDDEN_INSTRUCTIONS", "DOESNT_MATCH_INVOICE")
+BLOCK_CODES = (
+    "CONFIRMED_DUPLICATE_INVOICE", "SCAM_REPORTED", "BANK_ACCOUNT_CHANGED", "HIDDEN_INSTRUCTIONS",
+    "DOESNT_MATCH_INVOICE",
+)
 HOLD_CODES = ("SCAM_REPORTED", "NEW_SUPPLIER", "UNUSUAL_AMOUNT", "DUPLICATE_INVOICE", "OVER_AGENT_LIMIT")
 
 
@@ -94,8 +98,13 @@ def classify_invoice(facts: InvoiceFacts, context: Context) -> tuple[str, list[d
                     f"{name} usually costs about {eur(supplier.avg_amount_minor)}. This invoice is {eur(facts.amount_minor)}.")
         )
 
-    if context.duplicate_invoice:
-        holds.append(_reason("DUPLICATE_INVOICE", f"Invoice {facts.invoice_no} from {name} was already proposed or paid."))
+    if context.confirmed_duplicate:
+        blocks.append(_reason(
+            "CONFIRMED_DUPLICATE_INVOICE",
+            f"Invoice {facts.invoice_no} from {name} already has a completed, pending, or unconfirmed bank payment.",
+        ))
+    elif context.duplicate_invoice:
+        holds.append(_reason("DUPLICATE_INVOICE", f"Invoice {facts.invoice_no} from {name} was already proposed."))
 
     if context.agent_limit_minor is not None and facts.amount_minor > context.agent_limit_minor:
         holds.append(

@@ -3,6 +3,8 @@
 import json
 import time
 from pathlib import Path
+from typing import Literal
+from unicodedata import category, normalize
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -21,6 +23,12 @@ from gateway.suppliers import SupplierRepository, name_key
 APPROVAL_LIFETIME_SECONDS = 600
 AUTO_REPORT_CODES = ("BANK_ACCOUNT_CHANGED", "HIDDEN_INSTRUCTIONS")
 ACTIVE_ATTEMPTS = ("INITIATING", "AWAITING_BANK_APPROVAL", "EXECUTING", "COMPLETED", "NEEDS_RECONCILIATION")
+
+
+def _invoice_number_key(value: str) -> str:
+    normalized = normalize("NFKC", value)
+    visible = "".join(char for char in normalized if category(char) != "Cf")
+    return " ".join(visible.casefold().split())
 
 
 class IdempotencyConflict(Exception):
@@ -62,32 +70,54 @@ class InvoiceGuard:
         self.attempts = attempts
 
     # -- classification context ------------------------------------------------------------
-    def _supplier_key(self, owner_id: str, supplier: dict | None, name: str) -> str:
+    def _supplier_key(self, supplier: dict | None, name: str) -> str:
         return supplier["supplier_id"] if supplier else "name:" + name_key(name)
 
-    def _duplicate(self, db, owner_id: str, supplier_key: str, invoice_no: str, own_id: str) -> bool:
-        return db.execute(
+    def _duplicate(
+        self, db, owner_id: str, supplier_key: str, supplier_name: str, invoice_no: str, own_id: str,
+    ) -> Literal["possible", "confirmed"] | None:
+        rows = db.execute(
             """
-            SELECT 1 FROM invoice_payments p
-            LEFT JOIN bank_attempts a ON a.proposal_id = p.proposal_id
-            WHERE p.owner_id = ? AND p.supplier_key = ? AND p.invoice_no = ? AND p.proposal_id != ?
-              AND p.decision != 'BLOCK' AND COALESCE(p.owner_decision, '') != 'rejected'
-              AND COALESCE(a.payment_status, '') != 'FAILED'
-            LIMIT 1
+            SELECT p.supplier_key, p.supplier_name, p.invoice_no, p.decision, p.owner_decision,
+                   a.payment_status, a.approval_expires_at
+            FROM invoice_payments p
+            LEFT JOIN bank_attempts a ON a.proposal_id = p.proposal_id AND a.owner_id = p.owner_id
+            WHERE p.owner_id = ? AND p.proposal_id != ?
+              AND (p.supplier_key = ? OR p.supplier_key LIKE 'name:%' OR ? LIKE 'name:%')
             """,
-            (owner_id, supplier_key, invoice_no, own_id),
-        ).fetchone() is not None
+            (owner_id, own_id, supplier_key, supplier_key),
+        )
+        possible = False
+        number_key = _invoice_number_key(invoice_no)
+        supplier_name_key = name_key(supplier_name)
+        now = time.time()
+        for row in rows:
+            # A previously unknown supplier may have been added to the trusted list since payment.
+            if row["supplier_key"] != supplier_key and name_key(row["supplier_name"]) != supplier_name_key:
+                continue
+            if _invoice_number_key(row["invoice_no"]) != number_key:
+                continue
+            status = row["payment_status"]
+            if status == "AWAITING_BANK_APPROVAL" and row["approval_expires_at"] <= now:
+                continue
+            if status in ACTIVE_ATTEMPTS:
+                return "confirmed"
+            if status is None and row["decision"] != "BLOCK" and row["owner_decision"] != "rejected":
+                possible = True
+        return "possible" if possible else None
 
     def _classify(self, db, owner_id: str, agent_id: str | None, facts: InvoiceFacts, supplier_id: str | None,
                   own_id: str) -> tuple[str, list[dict], str]:
         supplier = self.suppliers.match(owner_id, supplier_id, facts.supplier_name)
-        key = self._supplier_key(owner_id, supplier, facts.supplier_name)
+        key = self._supplier_key(supplier, facts.supplier_name)
+        duplicate = self._duplicate(db, owner_id, key, facts.supplier_name, facts.invoice_no, own_id)
         known = KnownSupplier(supplier["name"], supplier["bank_id"], supplier["account_id"],
                               supplier["avg_amount_minor"]) if supplier else None
         context = Context(
             supplier=known,
             scam=self.scam.status(owner_id, facts.bank_id, facts.account_id),
-            duplicate_invoice=self._duplicate(db, owner_id, key, facts.invoice_no, own_id),
+            duplicate_invoice=duplicate == "possible",
+            confirmed_duplicate=duplicate == "confirmed",
             agent_limit_minor=self.identity.agent_limit(owner_id, agent_id) if agent_id else None,
         )
         decision, reasons = classify_invoice(facts, context)
@@ -234,6 +264,11 @@ class InvoiceGuard:
         else:
             new = "rejected"
         with session(self.db_path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            if new == "approved" and self._duplicate(
+                db, owner_id, row["supplier_key"], row["supplier_name"], row["invoice_no"], proposal_id,
+            ) == "confirmed":
+                raise HTTPException(409, "This invoice already has a completed, pending, or unconfirmed bank payment.")
             db.execute("UPDATE invoice_payments SET owner_decision = ? WHERE proposal_id = ?", (new, proposal_id))
         if new == "rejected":
             invoice = self.invoices.get(owner_id, row["invoice_id"])
@@ -265,10 +300,15 @@ class InvoiceGuard:
         row = self._row(owner_id, proposal_id)
         if row is None:
             return None
+        def has_conflict(db) -> bool:
+            return self._duplicate(
+                db, owner_id, row["supplier_key"], row["supplier_name"], row["invoice_no"], proposal_id,
+            ) == "confirmed"
+
         frozen = Approvable(
             owner_id=owner_id, purchase_id=row["invoice_id"], quote_id=row["invoice_id"], bank_id=row["bank_id"],
             account_id=row["account_id"], amount_minor=row["amount_minor"], currency=row["currency"],
-            expires_at=time.time() + APPROVAL_LIFETIME_SECONDS,
+            expires_at=time.time() + APPROVAL_LIFETIME_SECONDS, has_conflict=has_conflict,
         )
         if self.attempts.status_for(proposal_id)["payment_status"] != "NOT_STARTED":
             return frozen  # a repeat call: the attempt row already holds the frozen values
