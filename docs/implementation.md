@@ -50,6 +50,8 @@ Setup, commands, sample request, and environment names are in the [backend READM
 
 ## Verification recorded
 
+- Invoice review in the owner dashboard: 120 Python tests passed. Local browser checks covered numbered hidden and visible text findings, account and amount marks, zoom, links to earlier supplier invoices, and a duplicate link to a mocked original payment. The local demo used synthetic invoices with bank calls disabled.
+
 - Confirmed duplicate guard tested with a fake bank. Reuploads are blocked if the original invoice has a completed, pending, or uncertain bank attempt. Stale approvals are checked again, and only one reservation succeeds when reviews overlap. Failed or expired attempts allow a fresh proposal.
 
 - Owner UI motion pass (branch `feature/owner-ui-motion`, 2026-11-27): light theme only, page and row transitions, sliding nav highlight, skeleton loading, toast with success check, busy buttons, form error shake, live-change highlight on payments. Frontend files only; 103 backend tests still pass (Python 3.13). Checked by hand in a browser at desktop, 1024px and 375px widths with seeded demo data.

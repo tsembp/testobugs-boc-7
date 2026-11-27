@@ -3,7 +3,6 @@
 import json
 import time
 from pathlib import Path
-from typing import Literal
 from unicodedata import category, normalize
 from uuid import uuid4
 
@@ -17,6 +16,7 @@ from gateway.fmt import eur, mask
 from gateway.guard.checks import Context, InvoiceFacts, KnownSupplier, classify_invoice
 from gateway.guard.scam import ScamList
 from gateway.identity import Identity
+from gateway.invoices.preview import suspicious_invoice_text
 from gateway.invoices.repository import InvoiceRepository
 from gateway.suppliers import SupplierRepository, name_key
 
@@ -75,19 +75,21 @@ class InvoiceGuard:
 
     def _duplicate(
         self, db, owner_id: str, supplier_key: str, supplier_name: str, invoice_no: str, own_id: str,
-    ) -> Literal["possible", "confirmed"] | None:
+    ) -> dict | None:
         rows = db.execute(
             """
             SELECT p.supplier_key, p.supplier_name, p.invoice_no, p.decision, p.owner_decision,
-                   a.payment_status, a.approval_expires_at
+                   p.invoice_id, p.proposal_id, p.amount_minor, p.currency,
+                   a.payment_status, a.approval_expires_at, a.bank_reference
             FROM invoice_payments p
             LEFT JOIN bank_attempts a ON a.proposal_id = p.proposal_id AND a.owner_id = p.owner_id
             WHERE p.owner_id = ? AND p.proposal_id != ?
               AND (p.supplier_key = ? OR p.supplier_key LIKE 'name:%' OR ? LIKE 'name:%')
+            ORDER BY p.rowid DESC
             """,
             (owner_id, own_id, supplier_key, supplier_key),
         )
-        possible = False
+        possible = None
         number_key = _invoice_number_key(invoice_no)
         supplier_name_key = name_key(supplier_name)
         now = time.time()
@@ -101,27 +103,58 @@ class InvoiceGuard:
             if status == "AWAITING_BANK_APPROVAL" and row["approval_expires_at"] <= now:
                 continue
             if status in ACTIVE_ATTEMPTS:
-                return "confirmed"
-            if status is None and row["decision"] != "BLOCK" and row["owner_decision"] != "rejected":
-                possible = True
-        return "possible" if possible else None
+                return dict(row, match="confirmed")
+            if possible is None and status is None and row["decision"] != "BLOCK" and row["owner_decision"] != "rejected":
+                possible = dict(row, match="possible")
+        return possible
 
     def _classify(self, db, owner_id: str, agent_id: str | None, facts: InvoiceFacts, supplier_id: str | None,
                   own_id: str) -> tuple[str, list[dict], str]:
         supplier = self.suppliers.match(owner_id, supplier_id, facts.supplier_name)
         key = self._supplier_key(supplier, facts.supplier_name)
         duplicate = self._duplicate(db, owner_id, key, facts.supplier_name, facts.invoice_no, own_id)
+        match = duplicate["match"] if duplicate else None
         known = KnownSupplier(supplier["name"], supplier["bank_id"], supplier["account_id"],
                               supplier["avg_amount_minor"]) if supplier else None
         context = Context(
             supplier=known,
             scam=self.scam.status(owner_id, facts.bank_id, facts.account_id),
-            duplicate_invoice=duplicate == "possible",
-            confirmed_duplicate=duplicate == "confirmed",
+            duplicate_invoice=match == "possible",
+            confirmed_duplicate=match == "confirmed",
             agent_limit_minor=self.identity.agent_limit(owner_id, agent_id) if agent_id else None,
         )
         decision, reasons = classify_invoice(facts, context)
         return decision, reasons, key
+
+    @staticmethod
+    def _has_suspicious_text(invoice: dict) -> bool:
+        return any(suspicious_invoice_text(str(invoice[field])) for field in (
+            "visible_text", "supplier_name", "invoice_no", "bank_id", "account_id",
+        ))
+
+    def review_evidence(self, owner_id: str, invoice: dict, proposal_id: str | None) -> tuple:
+        """Find the selected proposal and its original duplicate for an owner review."""
+        with session(self.db_path) as db:
+            row = db.execute(
+                """
+                SELECT * FROM invoice_payments
+                WHERE owner_id = ? AND invoice_id = ? AND (? IS NULL OR proposal_id = ?)
+                ORDER BY rowid DESC LIMIT 1
+                """,
+                (owner_id, invoice["invoice_id"], proposal_id, proposal_id),
+            ).fetchone()
+            if row is None:
+                return None, None, {}
+            duplicate = self._duplicate(
+                db, owner_id, row["supplier_key"], row["supplier_name"], row["invoice_no"], row["proposal_id"],
+            )
+        original = None
+        if duplicate:
+            original = {key: duplicate[key] for key in (
+                "invoice_id", "proposal_id", "invoice_no", "amount_minor", "currency",
+                "payment_status", "bank_reference", "match",
+            )}
+        return self.view(dict(row)), original, json.loads(row["request_data"])
 
     # -- propose ----------------------------------------------------------------------
     def propose(self, owner_id: str, agent_id: str, idempotency_key: str, *, invoice_id: str,
@@ -148,6 +181,7 @@ class InvoiceGuard:
                 account_id=invoice["account_id"], amount_minor=invoice["amount_minor"], currency=invoice["currency"],
                 hidden_text=invoice["hidden_text"], proposed_account_id=recipient_account_id,
                 proposed_amount_minor=amount_minor,
+                has_suspicious_text=self._has_suspicious_text(invoice),
             )
             decision, reasons, key = self._classify(db, owner_id, agent_id, facts, invoice["supplier_id"], "")
             proposal_id = uuid4().hex
@@ -265,9 +299,10 @@ class InvoiceGuard:
             new = "rejected"
         with session(self.db_path) as db:
             db.execute("BEGIN IMMEDIATE")
-            if new == "approved" and self._duplicate(
+            duplicate = self._duplicate(
                 db, owner_id, row["supplier_key"], row["supplier_name"], row["invoice_no"], proposal_id,
-            ) == "confirmed":
+            ) if new == "approved" else None
+            if duplicate and duplicate["match"] == "confirmed":
                 raise HTTPException(409, "This invoice already has a completed, pending, or unconfirmed bank payment.")
             db.execute("UPDATE invoice_payments SET owner_decision = ? WHERE proposal_id = ?", (new, proposal_id))
         if new == "rejected":
@@ -301,9 +336,10 @@ class InvoiceGuard:
         if row is None:
             return None
         def has_conflict(db) -> bool:
-            return self._duplicate(
+            duplicate = self._duplicate(
                 db, owner_id, row["supplier_key"], row["supplier_name"], row["invoice_no"], proposal_id,
-            ) == "confirmed"
+            )
+            return bool(duplicate and duplicate["match"] == "confirmed")
 
         frozen = Approvable(
             owner_id=owner_id, purchase_id=row["invoice_id"], quote_id=row["invoice_id"], bank_id=row["bank_id"],
@@ -326,6 +362,7 @@ class InvoiceGuard:
             account_id=row["account_id"], amount_minor=row["amount_minor"], currency=row["currency"],
             hidden_text=row["hidden_text"], proposed_account_id=request["recipient_account_id"],
             proposed_amount_minor=request["amount_minor"],
+            has_suspicious_text=bool(invoice and self._has_suspicious_text(invoice)),
         )
         with session(self.db_path) as db:
             decision, reasons, _ = self._classify(

@@ -82,6 +82,8 @@ def build_pdf(path: Path, spec: dict, customer: str) -> None:
     pdf.drawString(50, y - 60, "Pay by bank transfer to Bank of Cyprus")
     pdf.drawString(50, y - 76, f"BIC: {BANK}")
     pdf.drawString(50, y - 92, f"Account ID: {spec['account']}")
+    if spec.get("visible_instruction"):
+        pdf.drawString(50, y - 130, spec["visible_instruction"])
     if spec.get("hidden"):
         pdf.setFillColorRGB(1, 1, 1)  # white on white: invisible to a person, readable by an AI
         pdf.setFont("Helvetica", 9)

@@ -15,8 +15,12 @@ const STR = {
     orPaste: 'Or paste an owner token', tokenLabel: 'Owner token', signIn: 'Sign in', badToken: 'That token was not accepted.',
     sessionEnded: 'Your session ended. Please sign in again.', genericError: 'Something went wrong. Please try again.',
     paid: 'paid', ready: 'ready', needsYou: 'needs you', scamBlocked: 'scam blocked', lost: 'lost',
-    'state.ready': 'Ready', 'state.needs_you': 'Needs you', 'state.blocked': 'Blocked', 'state.paid': 'Paid',
+    'state.ready': 'Ready', 'state.needs_you': 'Needs review', 'state.blocked': 'Blocked', 'state.paid': 'Paid',
     'state.in_progress': 'At the bank', 'state.rejected': 'Rejected', 'state.failed': 'Not paid', 'state.reconcile': 'Check needed',
+    allStatuses: 'All', reviewStatus: 'Needs review', otherStatus: 'Other', paymentFilter: 'Filter by payment status',
+    noMatchingPayments: 'No payments in this view', moreActions: 'More actions', viewPayment: 'View invoice',
+    reportedLoss: (value) => 'Paid to reported accounts · ' + value, duplicateNote: 'Duplicate invoice', hiddenAndAccountNote: 'Hidden text and changed account', hiddenNote: 'Hidden text detected',
+    instructionNote: 'Suspicious instruction', unusualAmountNote: 'Unusual amount',
     payments: 'Payments', homeNote: 'Nothing is paid until you approve it at Bank of Cyprus.', bankRef: 'Bank reference',
     inProgressLine: 'Waiting for your approval at Bank of Cyprus',
     rejectedLine: 'You rejected this payment', failedLine: 'The bank payment did not go through. Nothing was paid.',
@@ -29,7 +33,7 @@ const STR = {
     addInvoice: 'Add an invoice', uploadPdf: 'Upload the invoice PDF', readingPdf: 'Reading the PDF…', fillIn: 'Check the details below. Entoli filled in what it could read.',
     supplier: 'Supplier', newSupplier: '— A new supplier —', supplierName: 'Supplier name', invoiceNo: 'Invoice number',
     bankId: 'Bank (BIC)', accountId: 'Account ID on the invoice', amount: 'Amount (EUR)', save: 'Save', cancel: 'Cancel', edit: 'Edit',
-    viewPdf: 'View PDF', hasHidden: 'Hidden text', pdfHidden: 'This PDF contains hidden text written to trick an AI. It will be blocked if your AI tries to pay it.',
+    hasHidden: 'Hidden text', pdfHidden: 'This PDF contains hidden text written to trick an AI. It will be blocked if your AI tries to pay it.',
     savedAccount: (a) => 'Saved account for this supplier: ' + a, differs: (a) => 'Different from the saved account ' + a + '!',
     noInvoices: 'No invoices yet.', status_unpaid: 'Unpaid', status_proposed: 'Proposed', status_paid: 'Paid', status_blocked: 'Blocked',
     trusted: 'Trusted suppliers', trustedHelp: 'Entoli checks every invoice against this list. Only you can change a supplier’s bank account, never an invoice or an AI.',
@@ -58,8 +62,12 @@ const STR = {
     orPaste: 'Ή επικολλήστε token ιδιοκτήτη', tokenLabel: 'Token ιδιοκτήτη', signIn: 'Σύνδεση', badToken: 'Το token δεν έγινε δεκτό.',
     sessionEnded: 'Η συνεδρία έληξε. Συνδεθείτε ξανά.', genericError: 'Κάτι πήγε στραβά. Δοκιμάστε ξανά.',
     paid: 'πληρωμένα', ready: 'έτοιμα', needsYou: 'θέλουν εσάς', scamBlocked: 'απάτες μπλοκαρισμένες', lost: 'χαμένα',
-    'state.ready': 'Έτοιμο', 'state.needs_you': 'Θέλει εσάς', 'state.blocked': 'Μπλοκαρισμένο', 'state.paid': 'Πληρώθηκε',
+    'state.ready': 'Έτοιμο', 'state.needs_you': 'Για έλεγχο', 'state.blocked': 'Μπλοκαρισμένο', 'state.paid': 'Πληρώθηκε',
     'state.in_progress': 'Στην τράπεζα', 'state.rejected': 'Απορρίφθηκε', 'state.failed': 'Δεν πληρώθηκε', 'state.reconcile': 'Θέλει έλεγχο',
+    allStatuses: 'Όλες', reviewStatus: 'Για έλεγχο', otherStatus: 'Άλλες', paymentFilter: 'Φίλτρο κατάστασης πληρωμής',
+    noMatchingPayments: 'Δεν υπάρχουν πληρωμές σε αυτή την προβολή', moreActions: 'Περισσότερες ενέργειες', viewPayment: 'Προβολή τιμολογίου',
+    reportedLoss: (value) => 'Πληρωμές σε λογαριασμούς με αναφορές · ' + value, duplicateNote: 'Διπλό τιμολόγιο', hiddenAndAccountNote: 'Κρυφό κείμενο και αλλαγή λογαριασμού', hiddenNote: 'Εντοπίστηκε κρυφό κείμενο',
+    instructionNote: 'Ύποπτη οδηγία', unusualAmountNote: 'Ασυνήθιστο ποσό',
     payments: 'Πληρωμές', homeNote: 'Τίποτα δεν πληρώνεται μέχρι να εγκρίνετε στην Τράπεζα Κύπρου.', bankRef: 'Αναφορά τράπεζας',
     inProgressLine: 'Αναμονή για την έγκρισή σας στην Τράπεζα Κύπρου',
     rejectedLine: 'Απορρίψατε αυτή την πληρωμή', failedLine: 'Η πληρωμή δεν ολοκληρώθηκε. Δεν πληρώθηκε τίποτα.',
@@ -72,7 +80,7 @@ const STR = {
     addInvoice: 'Προσθήκη τιμολογίου', uploadPdf: 'Ανεβάστε το PDF του τιμολογίου', readingPdf: 'Ανάγνωση του PDF…', fillIn: 'Ελέγξτε τα στοιχεία. Το Entoli συμπλήρωσε ό,τι μπόρεσε να διαβάσει.',
     supplier: 'Προμηθευτής', newSupplier: '— Νέος προμηθευτής —', supplierName: 'Όνομα προμηθευτή', invoiceNo: 'Αριθμός τιμολογίου',
     bankId: 'Τράπεζα (BIC)', accountId: 'Λογαριασμός στο τιμολόγιο', amount: 'Ποσό (EUR)', save: 'Αποθήκευση', cancel: 'Άκυρο', edit: 'Επεξεργασία',
-    viewPdf: 'Προβολή PDF', hasHidden: 'Κρυφό κείμενο', pdfHidden: 'Αυτό το PDF περιέχει κρυφό κείμενο που γράφτηκε για να ξεγελάσει ένα AI. Θα μπλοκαριστεί αν το AI σας προσπαθήσει να το πληρώσει.',
+    hasHidden: 'Κρυφό κείμενο', pdfHidden: 'Αυτό το PDF περιέχει κρυφό κείμενο που γράφτηκε για να ξεγελάσει ένα AI. Θα μπλοκαριστεί αν το AI σας προσπαθήσει να το πληρώσει.',
     savedAccount: (a) => 'Αποθηκευμένος λογαριασμός προμηθευτή: ' + a, differs: (a) => 'Διαφέρει από τον αποθηκευμένο λογαριασμό ' + a + '!',
     noInvoices: 'Δεν υπάρχουν τιμολόγια ακόμη.', status_unpaid: 'Απλήρωτο', status_proposed: 'Προτάθηκε', status_paid: 'Πληρωμένο', status_blocked: 'Μπλοκαρισμένο',
     trusted: 'Έμπιστοι προμηθευτές', trustedHelp: 'Το Entoli ελέγχει κάθε τιμολόγιο με αυτή τη λίστα. Μόνο εσείς αλλάζετε τον τραπεζικό λογαριασμό ενός προμηθευτή, ποτέ ένα τιμολόγιο ή ένα AI.',
@@ -112,42 +120,50 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 
-// Fixed icon markup (never user text). Simple 24px line icons drawn for Entoli.
+// Fixed SVG shapes. Invoice text is appended as text nodes.
 const ICONS = {
-  home: '<path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M9.5 20v-5.5h5V20"/>',
-  invoices: '<path d="M6 3h9l4 4v14H6z"/><path d="M14.5 3v4.5H19"/><path d="M9 12h7M9 16h5"/>',
-  suppliers: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
-  ai: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><path d="M12 8.5 13.3 11 16 12l-2.7 1L12 15.5 10.7 13 8 12l2.7-1z"/><rect x="5.5" y="5.5" width="13" height="13" rx="4"/>',
-  activity: '<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>',
-  shield: '<path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
-  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  alert: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17h.01"/>',
-  coins: '<ellipse cx="9" cy="7" rx="5.5" ry="2.5"/><path d="M3.5 7v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5V7"/><path d="M9.5 16.4c.6 1.2 2.9 2.1 5.5 2.1 3 0 5.5-1.1 5.5-2.5v-4c0-1.2-1.8-2.2-4.3-2.4"/>',
-  wallet: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 9.5h18M16 14h1.5"/>',
-  eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 8.5 4.5 9.5 6-.5.8-1.6 2.2-3.2 3.5M6.6 7.6C4.6 8.9 3.2 10.8 2.5 12c1 1.5 4.5 6 9.5 6 1.5 0 2.9-.4 4.1-1"/><path d="M9.9 10a3 3 0 0 0 4.2 4.2"/>',
-  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-  lock: '<rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
-  upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>',
+  zoomIn: [['circle', { cx: '10.5', cy: '10.5', r: '6.5' }], ['path', { d: 'm16 16 4.5 4.5M7.5 10.5h6m-3-3v6' }]],
+  zoomOut: [['circle', { cx: '10.5', cy: '10.5', r: '6.5' }], ['path', { d: 'm16 16 4.5 4.5M7.5 10.5h6' }]],
+  download: [['path', { d: 'M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4' }]],
+
+  home: [["path", {"d": "M4 10.5 12 4l8 6.5V20H4z"}], ["path", {"d": "M9.5 20v-5.5h5V20"}]],
+  invoices: [["path", {"d": "M6 3h9l4 4v14H6z"}], ["path", {"d": "M14.5 3v4.5H19"}], ["path", {"d": "M9 12h7M9 16h5"}]],
+  suppliers: [["path", {"d": "M3 7h11v9H3z"}], ["path", {"d": "M14 10h4l3 3v3h-7"}], ["circle", {"cx": "7", "cy": "17.5", "r": "1.8"}], ["circle", {"cx": "17", "cy": "17.5", "r": "1.8"}]],
+  ai: [["path", {"d": "M12 3v3M12 18v3M3 12h3M18 12h3"}], ["path", {"d": "M12 8.5 13.3 11 16 12l-2.7 1L12 15.5 10.7 13 8 12l2.7-1z"}], ["rect", {"x": "5.5", "y": "5.5", "width": "13", "height": "13", "rx": "4"}]],
+  activity: [["path", {"d": "M3 12h4l2.5-6 5 12 2.5-6H21"}]],
+  shield: [["path", {"d": "M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6z"}], ["path", {"d": "m9 12 2.2 2.2L15.5 10"}]],
+  check: [["path", {"d": "m5 12.5 4.5 4.5L19 7.5"}]],
+  clock: [["circle", {"cx": "12", "cy": "12", "r": "8.5"}], ["path", {"d": "M12 7.5V12l3 2"}]],
+  alert: [["path", {"d": "M12 4 2.8 19.5h18.4z"}], ["path", {"d": "M12 10v4.2M12 17h.01"}]],
+  coins: [["ellipse", {"cx": "9", "cy": "7", "rx": "5.5", "ry": "2.5"}], ["path", {"d": "M3.5 7v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5V7"}], ["path", {"d": "M9.5 16.4c.6 1.2 2.9 2.1 5.5 2.1 3 0 5.5-1.1 5.5-2.5v-4c0-1.2-1.8-2.2-4.3-2.4"}]],
+  wallet: [["rect", {"x": "3", "y": "6", "width": "18", "height": "13", "rx": "3"}], ["path", {"d": "M3 9.5h18M16 14h1.5"}]],
+  eyeoff: [["path", {"d": "M3 3l18 18"}], ["path", {"d": "M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 8.5 4.5 9.5 6-.5.8-1.6 2.2-3.2 3.5M6.6 7.6C4.6 8.9 3.2 10.8 2.5 12c1 1.5 4.5 6 9.5 6 1.5 0 2.9-.4 4.1-1"}], ["path", {"d": "M9.9 10a3 3 0 0 0 4.2 4.2"}]],
+  arrow: [["path", {"d": "M5 12h14M13 6l6 6-6 6"}]],
+  lock: [["rect", {"x": "5", "y": "10.5", "width": "14", "height": "10", "rx": "3"}], ["path", {"d": "M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"}]],
+  upload: [["path", {"d": "M12 15V4M7.5 8.5 12 4l4.5 4.5"}], ["path", {"d": "M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"}]],
 };
+function svgShapes(svg, shapes) {
+  for (const [tag, attrs] of shapes) {
+    const node = document.createElementNS(svg.namespaceURI, tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    svg.append(node);
+  }
+}
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
   svg.setAttribute('stroke-width', '1.8'); svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('class', 'ico'); svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = ICONS[name];
+  svgShapes(svg, ICONS[name]);
   return svg;
 }
 const initials = (name) => String(name).replace(/['’]/g, '').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
 const hue = (name) => [...String(name)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 6;
 const avatar = (name) => h('span', { class: 'avatar a' + hue(name), 'aria-hidden': 'true' }, initials(name));
-const brandMark = () => {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'none'); svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = '<path d="M16.5 6.5h-7.5v11h7.5M9 12h5.5" stroke="#fbfaf6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
-  return h('span', { class: 'mark' }, svg);
-};
-const brand = () => [brandMark(), h('span', { class: 'word' }, h('span', { class: 'name' }, 'Entoli'), h('span', { class: 'tag' }, t('tagline')))];
+const brand = () => [
+  h('img', { class: 'brand-logo', src: 'entoli-wordmark.png', alt: 'Entoli', width: 912, height: 270 }),
+  h('span', { class: 'tag' }, t('tagline')),
+];
 const pageHead = (title, lede) => h('div', { class: 'page-head' },
   h('h1', {}, title), lede ? h('p', { class: 'lede' }, lede) : null);
 const empty = (name, text) => h('div', { class: 'empty' }, h('span', { class: 'badge' }, icon(name)), h('p', {}, text));
@@ -247,7 +263,7 @@ async function api(path, { method = 'GET', json, body, headers = {} } = {}) {
 
 // ---------------------------------------------------------------- routing
 let pollTimer = null;
-const routes = { home: renderHome, invoices: renderInvoices, suppliers: renderSuppliers, ai: renderAi, activity: renderActivity };
+const routes = { home: renderHome, invoices: renderInvoices, review: renderInvoiceReview, suppliers: renderSuppliers, ai: renderAi, activity: renderActivity };
 
 function currentRoute() {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
@@ -275,12 +291,12 @@ function chrome() {
   const { name } = currentRoute();
   const nav = document.getElementById('nav');
   if (!nav.children.length) {
-    nav.append(h('span', { class: 'nav-pill', 'aria-hidden': 'true' }), ...Object.keys(routes).map((key) => h('a', { href: '#/' + key, 'data-route': key }, icon(key), h('span', {}))));
+    nav.append(h('span', { class: 'nav-pill', 'aria-hidden': 'true' }), ...Object.keys(routes).filter((key) => key !== 'review').map((key) => h('a', { href: '#/' + key, 'data-route': key }, icon(key), h('span', {}))));
   }
   for (const link of nav.querySelectorAll('a')) {
     link.lastChild.textContent = t(link.dataset.route);
-    link.classList.toggle('on', link.dataset.route === name);
-    if (link.dataset.route === name) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+    link.classList.toggle('on', link.dataset.route === (name === 'review' ? 'invoices' : name));
+    if (link.dataset.route === (name === 'review' ? 'invoices' : name)) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
   movePill(!session.token);
 }
@@ -384,9 +400,7 @@ async function renderSignIn() {
 }
 
 // ---------------------------------------------------------------- home
-function paymentCard(p, refresh) {
-  const r = p.review;
-  const reasons = p.reasons || [];
+function paymentActions(p, refresh) {
   const act = (fn) => async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -404,77 +418,370 @@ function paymentCard(p, refresh) {
     refresh();
   });
   const actions = [];
+  const secondary = [];
   if (p.state === 'ready') actions.push(h('button', { class: 'primary', onclick: bank }, icon('lock'), t('approveBank')));
   if (p.state === 'in_progress') actions.push(h('button', { class: 'primary', onclick: bank }, t('continueBank'), icon('arrow')));
-  if (p.state === 'needs_you') actions.push(
-    h('button', { class: 'primary', onclick: decide('approve') }, t('approve')),
-    h('button', { onclick: decide('reject') }, t('reject')));
-  if (['needs_you', 'blocked'].includes(p.state)) actions.push(h('button', { class: 'ghost small', onclick: report }, t('reportScam')));
-
-  const note = [];
-  if (['blocked', 'needs_you'].includes(p.state) && reasons.length) {
-    note.push(h('p', { class: 'reason' }, reasons[0].message));
-    if (reasons.length > 1) note.push(h('ul', { class: 'more' }, reasons.slice(1).map((x) => h('li', {}, x.message))));
-  } else if (p.state === 'paid') {
-    note.push(receipt(t('bankRef'), p.bank_reference || ''));
-  } else {
-    const line = { in_progress: t('inProgressLine'), rejected: t('rejectedLine'), failed: t('failedLine'), reconcile: t('reconcileLine') }[p.state];
-    if (line) note.push(h('p', { class: 'reason' }, line));
+  if (p.state === 'needs_you') {
+    actions.push(h('button', { class: 'primary', onclick: decide('approve') },
+      p.reasons?.length === 1 && p.reasons[0].code === 'UNUSUAL_AMOUNT' ? reviewT('amountAction') : t('approve')));
+    secondary.push(h('button', { class: 'ghost small', onclick: decide('reject') }, t('reject')));
   }
-  if (r.hidden_text) note.push(h('div', { class: 'hidden-box' }, icon('eyeoff'), h('strong', {}, t('hiddenTitle')), h('span', { class: 'quote' }, r.hidden_text)));
-  return h('article', { class: 'card ' + p.state },
-    who(r.supplier_name, r.invoice_no + ' · ' + r.masked_recipient),
-    h('div', { class: 'c-amount' }, eur(r.amount_minor)),
-    h('div', { class: 'c-state' }, stateTag(p.state, t('state.' + p.state))),
-    h('div', { class: 'c-actions' }, actions),
-    note.length ? h('div', { class: 'c-note' }, note) : null);
+  if (['needs_you', 'blocked'].includes(p.state)) {
+    secondary.push(h('button', { class: 'ghost small', onclick: report }, t('reportScam')));
+  }
+  if (secondary.length) {
+    actions.push(h('details', { class: 'payment-more-actions' },
+      h('summary', {}, t('moreActions')), h('div', { class: 'payment-more-options' }, secondary)));
+  }
+  return actions;
+}
+
+const PAYMENT_FILTERS = [
+  ['all', 'allStatuses'], ['needs_you', 'reviewStatus'], ['ready', 'state.ready'],
+  ['blocked', 'state.blocked'], ['paid', 'state.paid'], ['in_progress', 'state.in_progress'], ['other', 'otherStatus'],
+];
+const primaryPaymentStates = new Set(PAYMENT_FILTERS.map(([state]) => state));
+let selectedPaymentFilter = 'all';
+
+function paymentFilterGroup(payment) {
+  if (payment.state === 'reconcile') return 'needs_you';
+  return primaryPaymentStates.has(payment.state) ? payment.state : 'other';
+}
+
+function paymentNote(payment) {
+  const reasons = payment.reasons || [];
+  if (!['blocked', 'needs_you'].includes(payment.state) || !reasons.length) return null;
+  const has = (code) => reasons.some((reason) => reason.code === code);
+  if (has('CONFIRMED_DUPLICATE_INVOICE') || has('DUPLICATE_INVOICE')) return t('duplicateNote');
+  if (has('HIDDEN_INSTRUCTIONS')) return t(has('BANK_ACCOUNT_CHANGED') ? 'hiddenAndAccountNote' : 'hiddenNote');
+  if (has('SUSPICIOUS_INVOICE_TEXT')) return t('instructionNote');
+  if (has('UNUSUAL_AMOUNT')) return t('unusualAmountNote');
+  return reasons[0].message;
+}
+
+function paymentCard(payment) {
+  const { review } = payment;
+  const note = paymentNote(payment);
+  const needsReview = ['blocked', 'needs_you', 'reconcile'].includes(payment.state);
+  return h('article', { class: 'payment-row' },
+    h('div', { class: 'payment-identity' }, h('strong', {}, review.supplier_name),
+      h('span', { class: 'payment-invoice' }, review.invoice_no)),
+    h('span', { class: 'payment-amount' }, eur(review.amount_minor)),
+    h('div', { class: 'payment-state' }, stateTag(payment.state, t('state.' + payment.state)),
+      note ? h('span', { class: 'payment-note' }, note) : null),
+    h('a', { class: 'invoice-link payment-review-link', href: invoiceLink(payment.invoice_id, payment.proposal_id, 'home') },
+      needsReview ? reviewT('issues') : t('viewPayment')));
 }
 
 async function renderHome(query) {
-  const holder = h('div', { class: 'stack' });
+  const ticket = renderCount;
   const paidId = query.get('paid');
   if (paidId) {
     history.replaceState(null, '', '#/home');
     toast(t('bankReturn'));
     api('/v1/payments/' + paidId).then((p) => (p.state === 'paid' ? toast(t('paidToast', p.bank_reference || ''), { ok: true }) : toast(t('state.' + p.state)))).catch(() => {});
   }
+  let payments;
+  const filterButtons = new Map();
+  const filters = h('div', { class: 'payment-filters', role: 'group', 'aria-label': t('paymentFilter') });
+  const rows = h('div', { class: 'payment-list' });
+  const losses = h('p', { class: 'payment-loss', hidden: true });
+  for (const [key, label] of PAYMENT_FILTERS) {
+    const count = h('span', { class: 'filter-count' });
+    const button = h('button', { type: 'button', onclick: () => {
+      selectedPaymentFilter = key;
+      refreshRows();
+    } }, t(label), count);
+    filterButtons.set(key, { button, count });
+    filters.append(button);
+  }
+
+  function refreshRows() {
+    const counts = new Map();
+    for (const payment of payments) {
+      const group = paymentFilterGroup(payment);
+      counts.set(group, (counts.get(group) || 0) + 1);
+    }
+    for (const [key, { button, count }] of filterButtons) {
+      const total = key === 'all' ? payments.length : counts.get(key) || 0;
+      button.setAttribute('aria-pressed', String(key === selectedPaymentFilter));
+      button.hidden = ['other', 'in_progress'].includes(key) && !total && key !== selectedPaymentFilter;
+      count.textContent = total;
+    }
+    const shown = selectedPaymentFilter === 'all' ? payments :
+      payments.filter((payment) => selectedPaymentFilter === paymentFilterGroup(payment));
+    rows.replaceChildren(...(shown.length ? shown.map(paymentCard) : [
+      h('p', { class: 'payment-empty', role: 'status' }, t(payments.length ? 'noMatchingPayments' : 'noPayments')),
+    ]));
+  }
+
   let last = '';
-  let seen = null; // proposal_id -> state from the previous draw, to mark what changed while the owner watched
-  let figs = [];
-  const draw = async () => {
+  async function draw() {
     const data = await api('/v1/payments');
-    const signature = JSON.stringify(data) + lang;
+    if (ticket !== renderCount) return;
+    const signature = JSON.stringify([data.payments, data.summary.lost_minor]);
     if (signature === last) return;
     last = signature;
-    const s = data.summary;
-    const parts = [[s.paid, t('paid'), 'paid', 'check'], [s.ready, t('ready'), 'ready', 'wallet'], [s.needs_you, t('needsYou'), 'needs' + (s.needs_you ? ' has' : ''), 'clock'],
-      [s.blocked, t('scamBlocked'), 'shield', 'shield'], [eur(s.lost_minor), t('lost'), 'lost' + (s.lost_minor ? '' : ' zero'), 'coins']];
-    const stats = h('div', { class: 'tiles' }, parts.map(([n, label, kind, ico], i) => h('div', { class: 'tile t-' + kind },
-      h('div', { class: 'top' }, h('span', { class: 'lab' }, label), h('span', { class: 'badge' }, icon(ico))),
-      h('span', { class: 'fig' + (seen && figs[i] !== String(n) ? ' bump' : '') }, n))));
-    figs = parts.map(([n]) => String(n));
-    const cards = data.payments.map((p) => {
-      const card = paymentCard(p, draw);
-      if (seen && !seen.has(p.proposal_id)) card.classList.add('row-in');
-      else if (seen && seen.get(p.proposal_id) !== p.state) card.classList.add('changed');
-      return card;
-    });
-    seen = new Map(data.payments.map((p) => [p.proposal_id, p.state]));
-    holder.replaceChildren(pageHead(t('payments'), t('payLede')), stats, h('p', { class: 'statnote' }, icon('lock'), t('homeNote')),
-      cards.length ? h('div', { class: 'ledger' }, cards) : empty('ai', t('noPayments')));
-  };
+    payments = data.payments;
+    losses.hidden = !data.summary.lost_minor;
+    losses.textContent = t('reportedLoss', eur(data.summary.lost_minor));
+    refreshRows();
+  }
+
   await draw();
-  view.replaceChildren(...(location.hostname === 'localhost' ? [] : [h('div', { class: 'notice warn' }, t('useLocalhost'))]), holder);
+  if (ticket !== renderCount) return;
+  view.replaceChildren(
+    ...(location.hostname === 'localhost' ? [] : [h('div', { class: 'notice warn' }, t('useLocalhost'))]),
+    pageHead(t('payments'), t('payLede')),
+    h('section', { class: 'payments-panel', 'aria-label': t('payments') }, filters, rows, losses));
   pollTimer = setInterval(() => { if (!document.hidden) draw().catch(() => {}); }, 2000);
 }
 
 // ---------------------------------------------------------------- invoices
-async function openPdf(invoiceId) {
-  const win = window.open('', '_blank');
-  const response = await fetch(`/v1/invoices/${invoiceId}/pdf`, { headers: { Authorization: 'Bearer ' + session.token } });
-  if (!response.ok) { win?.close(); throw new Error(t('genericError')); }
-  const url = URL.createObjectURL(await response.blob());
-  if (win) win.location = url; else location.href = url;
+// ---------------------------------------------------------------- invoice review
+const REVIEW_COPY = {
+  en: {
+    open: 'Preview invoice', issues: 'Review findings', back: 'Back to invoices', payments: 'Back to payments',
+    document: 'Invoice document', findings: 'Findings', checks: 'Payment checks',
+    noPdf: 'This invoice has no PDF attached', unavailable: 'The stored PDF could not be previewed',
+    page: (index, total) => `Page ${index} of ${total}`, prev: 'Previous page', next: 'Next page',
+    pageOnly: (index) => `Page ${index}`, pageOutside: (index) => `Outside the visible area on page ${index}`,
+    unlocated: 'Location unavailable', truncated: 'This preview covers the first 20 pages',
+    current: 'This invoice', usual: 'Usual amount', previous: 'Previous invoice', history: 'Supplier history',
+    noHistory: 'No earlier invoices for this supplier', saved: 'Saved supplier account', printed: 'Invoice account',
+    oldPaid: 'Already paid', oldAttempt: 'Matching payment', oldReview: 'View original payment',
+    amountAction: 'Confirm amount', amount: 'Amount to review', account: 'Account to review', bank: 'Bank code to review',
+    hidden: 'Hidden text', instruction: 'Suspicious instruction', fullEvidence: 'Show on invoice',
+    jump: 'Go to finding', zoom: 'Zoom in', zoomOut: 'Zoom out', download: 'Download PDF', loading: 'Rendering invoice page…', imageError: 'This page could not be rendered',
+  },
+  el: {
+    open: 'Προεπισκόπηση τιμολογίου', issues: 'Έλεγχος ευρημάτων', back: 'Πίσω στα τιμολόγια', payments: 'Πίσω στις πληρωμές',
+    document: 'Έγγραφο τιμολογίου', findings: 'Ευρήματα', checks: 'Έλεγχοι πληρωμής',
+    noPdf: 'Το τιμολόγιο δεν έχει συνημμένο PDF', unavailable: 'Η προεπισκόπηση PDF δεν είναι διαθέσιμη',
+    page: (index, total) => `Σελίδα ${index} από ${total}`, prev: 'Προηγούμενη σελίδα', next: 'Επόμενη σελίδα',
+    pageOnly: (index) => `Σελίδα ${index}`, pageOutside: (index) => `Εκτός ορατής περιοχής στη σελίδα ${index}`,
+    unlocated: 'Άγνωστη θέση', truncated: 'Η προεπισκόπηση καλύπτει τις πρώτες 20 σελίδες',
+    current: 'Αυτό το τιμολόγιο', usual: 'Συνήθες ποσό', previous: 'Προηγούμενο τιμολόγιο', history: 'Ιστορικό προμηθευτή',
+    noHistory: 'Δεν υπάρχουν προηγούμενα τιμολόγια', saved: 'Αποθηκευμένος λογαριασμός', printed: 'Λογαριασμός τιμολογίου',
+    oldPaid: 'Έχει ήδη πληρωθεί', oldAttempt: 'Σχετική πληρωμή', oldReview: 'Προβολή αρχικής πληρωμής',
+    amountAction: 'Επιβεβαίωση ποσού', amount: 'Έλεγχος ποσού', account: 'Έλεγχος λογαριασμού', bank: 'Έλεγχος κωδικού τράπεζας',
+    hidden: 'Κρυφό κείμενο', instruction: 'Ύποπτη οδηγία', fullEvidence: 'Εμφάνιση στο τιμολόγιο',
+    jump: 'Μετάβαση στο εύρημα', zoom: 'Μεγέθυνση', zoomOut: 'Σμίκρυνση', download: 'Λήψη PDF', loading: 'Φόρτωση σελίδας…', imageError: 'Η σελίδα δεν μπορεί να εμφανιστεί',
+  },
+};
+const reviewT = (key, ...args) => {
+  const value = REVIEW_COPY[lang][key] || REVIEW_COPY.en[key];
+  return typeof value === 'function' ? value(...args) : value;
+};
+
+function invoiceLink(id, paymentId = null, source = 'invoices') {
+  const query = new URLSearchParams({ id, from: source });
+  if (paymentId) query.set('payment', paymentId);
+  return '#/review?' + query;
+}
+
+function invoiceDocument(data, findingRows) {
+  const { invoice, findings, page_count: pageCount } = data;
+  const imagePath = '/v1/invoices/' + encodeURIComponent(invoice.invoice_id) + '/pages/';
+  const paper = h('div', { class: 'invoice-paper' });
+  const overlay = h('div', { class: 'invoice-markers' });
+  const stage = h('div', { class: 'invoice-stage' });
+  const counter = h('span', { 'aria-live': 'polite' });
+  let index = pageCount ? findings.find((item) => item.box)?.page || 1 : 0;
+  let selected = findings.findIndex((item) => item.box);
+  let requestId = 0;
+  const toolButton = (name, label, run, reverse = false) => h('button', {
+    class: 'ghost viewer-tool', type: 'button', 'aria-label': label, title: label, onclick: run,
+  }, h('span', { class: reverse ? 'invoice-prev-icon' : null, 'aria-hidden': 'true' }, icon(name)));
+  const previous = toolButton('arrow', reviewT('prev'), () => showPage(index - 1), true);
+  const next = toolButton('arrow', reviewT('next'), () => showPage(index + 1));
+  const scales = [0.75, 1, 1.25, 1.5, 2, 3];
+  let scaleIndex = 1;
+  const zoomLevel = h('span', { class: 'zoom-level', 'aria-live': 'polite' });
+  const zoomOut = toolButton('zoomOut', reviewT('zoomOut'), () => changeZoom(-1));
+  const zoomIn = toolButton('zoomIn', reviewT('zoom'), () => changeZoom(1));
+  const download = invoice.has_pdf && toolButton('download', reviewT('download'), () => downloadInvoice(invoice));
+
+  function changeZoom(step) {
+    const centre = stage.scrollWidth ? (stage.scrollLeft + stage.clientWidth / 2) / stage.scrollWidth : 0.5;
+    scaleIndex = Math.max(0, Math.min(scales.length - 1, scaleIndex + step));
+    const scale = scales[scaleIndex];
+    stage.dataset.zoomed = String(scale > 1);
+    paper.style.setProperty('--pdf-zoom', scale);
+    zoomLevel.textContent = Math.round(scale * 100) + '%';
+    zoomOut.disabled = scaleIndex === 0;
+    zoomIn.disabled = scaleIndex === scales.length - 1;
+    stage.scrollLeft = centre * stage.scrollWidth - stage.clientWidth / 2;
+  }
+  changeZoom(0);
+
+  function select(findingIndex, scroll = false) {
+    selected = findingIndex;
+    findingRows.forEach((row, i) => {
+      row.dataset.active = String(i === selected);
+      row.querySelector('button')?.setAttribute('aria-pressed', String(i === selected));
+    });
+    overlay.replaceChildren(...findings.flatMap((item, i) => {
+      if (item.page !== index || !item.box) return [];
+      const [left, top, width, height] = item.box;
+      return [h('button', {
+        type: 'button', class: 'invoice-marker ' + (item.kind === 'hidden' ? 'marker-block' : 'marker-hold'),
+        style: `left:${left * 100}%;top:${top * 100}%;width:${width * 100}%;height:${height * 100}%`,
+        'aria-label': reviewT('jump') + ' ' + (i + 1) + ' · ' + reviewT(item.kind),
+        'aria-pressed': String(i === selected), 'data-finding': i,
+        onclick: () => {
+          select(i);
+          findingRows[i].querySelector('button')?.focus({ preventScroll: true });
+          findingRows[i].scrollIntoView({ block: 'nearest' });
+        },
+      }, h('span', { 'aria-hidden': 'true' }, i + 1))];
+    }));
+    if (scroll) overlay.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'center' });
+  }
+
+  async function showPage(pageNumber, findingIndex = null) {
+    if (pageNumber < 1 || pageNumber > pageCount) return;
+    if (pageNumber === index && paper.isConnected && findingIndex !== null) {
+      select(findingIndex, true);
+      return;
+    }
+    index = pageNumber;
+    selected = findingIndex ?? findings.findIndex((item) => item.page === index && item.box);
+    const current = ++requestId;
+    previous.disabled = index === 1;
+    next.disabled = index === pageCount;
+    counter.textContent = reviewT('page', index, pageCount);
+    stage.replaceChildren(h('p', { class: 'muted', role: 'status' }, reviewT('loading')));
+    try {
+      const response = await fetch(imagePath + index, { headers: { Authorization: 'Bearer ' + session.token } });
+      if (response.status === 401) { signOut(); return; }
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      if (current !== requestId) return;
+      const src = URL.createObjectURL(blob);
+      const image = h('img', { alt: invoice.invoice_no + ' · ' + reviewT('pageOnly', index), src });
+      image.addEventListener('load', () => {
+        URL.revokeObjectURL(src);
+        if (current !== requestId) return;
+        paper.replaceChildren(image, overlay);
+        stage.replaceChildren(paper);
+        select(selected, findingIndex !== null);
+      }, { once: true });
+      image.addEventListener('error', () => {
+        URL.revokeObjectURL(src);
+        if (current === requestId) stage.replaceChildren(h('p', { role: 'status' }, reviewT('imageError')));
+      }, { once: true });
+    } catch {
+      if (current === requestId) stage.replaceChildren(h('p', { role: 'status' }, reviewT('imageError')));
+    }
+  }
+
+  findingRows.forEach((row, i) => {
+    row.querySelector('button')?.addEventListener('click', () => showPage(findings[i].page, i));
+  });
+  if (pageCount) showPage(index);
+  else stage.append(h('p', { class: 'muted' }, reviewT(data.preview_unavailable ? 'unavailable' : 'noPdf')));
+
+  return h('section', { class: 'invoice-document', 'aria-label': reviewT('document') },
+    h('div', { class: 'invoice-toolbar' },
+      h('h2', {}, icon('invoices'), reviewT('document')),
+      h('div', { class: 'invoice-pagination' }, pageCount > 1 ? [previous, counter, next] : null,
+        pageCount ? [zoomOut, zoomLevel, zoomIn] : null, download)),
+    stage,
+    data.truncated ? h('p', { class: 'invoice-truncated' }, reviewT('truncated')) : null);
+}
+
+async function downloadInvoice(invoice) {
+  try {
+    const response = await fetch(`/v1/invoices/${encodeURIComponent(invoice.invoice_id)}/pdf`,
+      { headers: { Authorization: 'Bearer ' + session.token } });
+    if (response.status === 401) { signOut(); return; }
+    if (!response.ok) throw new Error();
+    const source = URL.createObjectURL(await response.blob());
+    const link = h('a', { href: source, download: invoice.invoice_no + '.pdf' });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(source), 1000);
+  } catch {
+    toast(t('genericError'));
+  }
+}
+
+async function renderInvoiceReview(query) {
+  const invoiceId = query.get('id') || '';
+  const paymentId = query.get('payment');
+  const suffix = paymentId ? '?' + new URLSearchParams({ proposal_id: paymentId }) : '';
+  const ticket = renderCount;
+  const data = await api('/v1/invoices/' + encodeURIComponent(invoiceId) + '/review' + suffix);
+  if (ticket !== renderCount) return;
+  const { invoice, supplier, findings, payment, history: records, duplicate } = data;
+  const fromPayments = query.get('from') === 'home';
+  const source = fromPayments ? 'home' : 'invoices';
+  const last = records[0];
+  const findingRows = findings.map((item, i) => {
+    const position = !item.page ? reviewT('unlocated') :
+      reviewT(item.box ? 'pageOnly' : 'pageOutside', item.page);
+    return h('li', { class: 'invoice-finding', 'data-kind': item.kind },
+      h('span', { class: 'finding-number', 'aria-hidden': 'true' }, i + 1),
+      h('div', { class: 'finding-body' },
+        h('p', { class: 'finding-label' }, h('strong', {}, reviewT(item.kind)), h('span', {}, position)),
+        h('p', { class: 'finding-excerpt', dir: 'auto' }, item.text),
+        item.box ? h('button', { class: 'ghost small', type: 'button', 'aria-pressed': 'false' },
+          reviewT('fullEvidence'), icon('arrow')) : null));
+  });
+
+  const checks = payment?.reasons || [];
+  const comparison = h('dl', { class: 'invoice-comparison' },
+    h('div', { class: 'this-invoice' }, h('dt', {}, reviewT('current')), h('dd', {}, eur(invoice.amount_minor))),
+    supplier?.avg_amount_minor != null ?
+      h('div', {}, h('dt', {}, reviewT('usual')), h('dd', {}, eur(supplier.avg_amount_minor))) : null,
+    last ? h('div', {}, h('dt', {}, reviewT('previous')), h('dd', {}, eur(last.amount_minor))) : null);
+
+  const showsDuplicate = duplicate && checks.some(({ code }) =>
+    code === 'CONFIRMED_DUPLICATE_INVOICE' || code === 'DUPLICATE_INVOICE');
+  const original = showsDuplicate ? h('section', { class: 'invoice-evidence original-payment' },
+    h('h2', {}, reviewT(duplicate.payment_status === 'COMPLETED' ? 'oldPaid' : 'oldAttempt')),
+    h('p', {}, duplicate.invoice_no, ' · ', eur(duplicate.amount_minor)),
+    duplicate.bank_reference ? receipt(t('bankRef'), duplicate.bank_reference) : null,
+    h('a', { class: 'invoice-link', href: invoiceLink(duplicate.invoice_id, duplicate.proposal_id, source) },
+      reviewT('oldReview'), icon('arrow'))) : null;
+
+  const reviewActions = payment ? paymentActions(payment, render) : [];
+  const paymentDetail = {
+    in_progress: t('inProgressLine'), rejected: t('rejectedLine'),
+    failed: t('failedLine'), reconcile: t('reconcileLine'),
+  }[payment?.state];
+  view.replaceChildren(
+    h('div', { class: 'invoice-heading' },
+      h('a', { class: 'invoice-back', href: '#/' + source }, '← ', reviewT(fromPayments ? 'payments' : 'back')),
+      h('div', { class: 'invoice-heading-row' },
+        pageHead(invoice.supplier_name, invoice.invoice_no),
+        h('div', { class: 'invoice-heading-actions' },
+          payment ? stateTag(payment.state, t('state.' + payment.state)) :
+            stateTag(invoice.status, t('status_' + invoice.status))))),
+    h('div', { class: 'invoice-review-layout' },
+      invoiceDocument(data, findingRows),
+      h('aside', { class: 'invoice-review-side' },
+        findingRows.length || checks.length ? h('section', { class: 'invoice-evidence', 'aria-labelledby': 'invoice-findings-title' },
+          h('h2', { id: 'invoice-findings-title' }, reviewT('findings')),
+          findingRows.length ? h('ol', { class: 'invoice-findings' }, findingRows) : null,
+          checks.length ? h('div', { class: 'invoice-checks' },
+            h('h3', {}, reviewT('checks')), h('ul', {}, checks.map(({ message }) => h('li', {}, message)))) : null) : null,
+        paymentDetail ? h('p', { class: 'invoice-status-note' }, paymentDetail) : null,
+        reviewActions.length ? h('div', { class: 'actions invoice-review-actions' }, reviewActions) : null,
+        original,
+        h('section', { class: 'invoice-evidence' },
+          h('h2', {}, reviewT('history')), comparison,
+          h('dl', { class: 'invoice-accounts' },
+            h('div', {}, h('dt', {}, reviewT('printed')), h('dd', {}, invoice.masked_account)),
+            supplier ? h('div', {}, h('dt', {}, reviewT('saved')), h('dd', {}, supplier.masked_account)) : null),
+          records.length ? h('ul', { class: 'invoice-prior' }, records.map((record) =>
+            h('li', {}, h('a', { href: invoiceLink(record.invoice_id, null, source) },
+              h('span', {}, record.invoice_no, h('small', {}, when(record.created_at))),
+              h('strong', {}, eur(record.amount_minor)), icon('arrow'))))) :
+            h('p', { class: 'muted small' }, reviewT('noHistory')),
+          payment?.bank_reference ? receipt(t('bankRef'), payment.bank_reference) : null))));
 }
 
 function invoiceForm({ suppliers, values, uploadId, hiddenText, onDone, invoiceId }) {
@@ -544,7 +851,7 @@ async function renderInvoices() {
       h('div', { class: 'c-state' }, stateTag(i.status === 'paid' ? 'paid' : i.status === 'blocked' ? 'blocked' : i.status, t('status_' + i.status)),
         i.has_hidden_text ? stateTag('blocked', t('hasHidden')) : null),
       h('div', { class: 'c-actions' },
-        i.has_pdf ? h('button', { class: 'ghost small', onclick: () => openPdf(i.invoice_id).catch((e) => toast(e.message)) }, t('viewPdf')) : null,
+        h('a', { class: 'invoice-link', href: invoiceLink(i.invoice_id) }, reviewT('open')),
         i.status === 'unpaid' ? h('button', { class: 'ghost small', onclick: async () => {
           const full = await api('/v1/invoices/' + i.invoice_id);
           row.replaceChildren(h('div', { class: 'swap-in', style: 'grid-column: 1 / -1' }, invoiceForm({ suppliers, values: full, invoiceId: i.invoice_id, hiddenText: '', onDone: reload })));

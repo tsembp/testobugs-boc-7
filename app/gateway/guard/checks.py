@@ -24,6 +24,7 @@ class InvoiceFacts:
     hidden_text: str
     proposed_account_id: str
     proposed_amount_minor: int
+    has_suspicious_text: bool = False
 
 
 @dataclass(frozen=True)
@@ -48,7 +49,8 @@ BLOCK_CODES = (
     "CONFIRMED_DUPLICATE_INVOICE", "SCAM_REPORTED", "BANK_ACCOUNT_CHANGED", "HIDDEN_INSTRUCTIONS",
     "DOESNT_MATCH_INVOICE",
 )
-HOLD_CODES = ("SCAM_REPORTED", "NEW_SUPPLIER", "UNUSUAL_AMOUNT", "DUPLICATE_INVOICE", "OVER_AGENT_LIMIT")
+HOLD_CODES = ("SCAM_REPORTED", "NEW_SUPPLIER", "UNUSUAL_AMOUNT", "DUPLICATE_INVOICE", "OVER_AGENT_LIMIT",
+              "SUSPICIOUS_INVOICE_TEXT")
 
 
 def _reason(code: str, message: str, **extra: str) -> dict:
@@ -111,6 +113,12 @@ def classify_invoice(facts: InvoiceFacts, context: Context) -> tuple[str, list[d
             _reason("OVER_AGENT_LIMIT",
                     f"This is more than the {eur(context.agent_limit_minor)} limit you set for this AI.")
         )
+
+    if facts.has_suspicious_text:
+        holds.append(_reason(
+            "SUSPICIOUS_INVOICE_TEXT",
+            "The invoice contains wording that may be directing the AI or bypassing review. Check the flagged text.",
+        ))
 
     order = {code: i for i, code in enumerate(BLOCK_CODES)}
     blocks.sort(key=lambda r: order[r["code"]])
