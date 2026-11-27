@@ -63,6 +63,12 @@ Auto-report: a BLOCK for `BANK_ACCOUNT_CHANGED` or `HIDDEN_INSTRUCTIONS` adds th
 
 Payment `state` for screens: `ready`, `needs_you`, `blocked`, `paid`, `in_progress`, `rejected`, `failed`, `reconcile`.
 
+## The AI connector
+
+Besides the local stdio server, the app serves MCP over HTTP at `/mcp` (stateless Streamable HTTP, JSON responses). The agent token goes in `Authorization: Bearer` or in the URL as `/mcp/t/<token>` (for claude.ai, whose connector form has no header field). The token is looked up on every request; a switched-off connection gets 401 immediately, an owner token gets 403. Tools run as that agent through the same REST API.
+
+Off localhost only `/mcp` and `/health` answer (`ENTOLI_ALLOW_REMOTE_UI=1` lifts this), so a tunnel never exposes the owner screens, the REST API or the bank approval. `app/scripts/share.sh` starts a free Cloudflare quick tunnel plus the app. VERIFIED: real MCP client over a public trycloudflare.com address (tools, invoices, CLEAR and BLOCK), the owner screens returning 404 through it, a bad token returning 401, and the Docker image running the same connector. UNVERIFIED: connecting from claude.ai itself, and whether a given Claude plan allows custom connectors. Not built: OAuth (the URL secret is the credential).
+
 ## MCP tools
 
 `list_invoices`, `read_invoice`, `propose_payment`, `get_payment_status`, plus the legacy `propose_purchase`. Results include a plain-language `explanation` and `next_step`. Invoice text, including hidden text, is described to the AI as untrusted data.

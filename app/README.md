@@ -27,11 +27,30 @@ Open **http://localhost:8000** (not 127.0.0.1: the bank returns to `localhost`).
 | `ENTOLI_DEMO_SUPPLIER_ACCOUNT_IDS` | Comma-separated BoC sandbox account IDs for seeded suppliers (cycled). Falls back to `ENTOLI_DEMO_RECIPIENT_ACCOUNT_ID`. |
 | `ENTOLI_DEMO_FAKE_ACCOUNT_ID` | The scammer's account on the fake invoices. Default `SANDBOX-FAKE-9987`. |
 | `ENTOLI_DB_PATH` | SQLite file. Uploaded and demo PDFs live in a `files` folder next to it. |
-| `ENTOLI_GATEWAY_URL`, `ENTOLI_AGENT_TOKEN` | Read by the MCP server only. |
+| `ENTOLI_GATEWAY_URL`, `ENTOLI_AGENT_TOKEN` | Read by the local stdio MCP server only. |
+| `ENTOLI_PUBLIC_URL` | Public address shown in the connector panel. `scripts/share.sh` sets it. |
+| `ENTOLI_ALLOW_REMOTE_UI` | `1` lets non-localhost hosts reach the owner screens and REST API (real deployment only). |
 
 Generate the demo PDFs alone with `python -m scripts.make_demo_invoices [folder]`.
 
-### Connect Claude Desktop
+### Connect from claude.ai (no install)
+
+The app is also a remote MCP server at `/mcp`. Run the app with a free public address:
+
+```sh
+./scripts/share.sh      # from app/: starts a Cloudflare quick tunnel and the app together
+```
+
+Open **http://localhost:8000** (the owner screens never leave your computer), go to **AI connections**, create a connection, and copy the **connector URL**. In claude.ai: Settings → Connectors → Add custom connector → paste the URL. The address changes each time the script runs. Claude Code and other apps that can send headers can use `claude mcp add --transport http entoli <public address>/mcp --header "Authorization: Bearer <token>"`.
+
+- The tunnel exposes only `/mcp` and `/health`. Everything else answers 404 off localhost, so the owner app, the REST API and the bank approval stay local. `ENTOLI_ALLOW_REMOTE_UI=1` lifts this for a real deployment.
+- The token is checked on every request. **Switch off** in the app stops a connection at once.
+- The URL form carries the secret in the path so claude.ai's connector form (which has no header field) can use it. Treat it like a password. It is **not** OAuth.
+- Whether your Claude plan allows custom connectors is UNVERIFIED here: check Settings → Connectors.
+
+For permanent free hosting use the `Dockerfile` (Render, Hugging Face Spaces, Fly and similar): set `ENTOLI_OWNER_TOKENS` and `ENTOLI_PUBLIC_URL`. Data lives in `/tmp` and is lost on restart. The bank approval will not work there unless the host's address is a redirect URI registered with BoC, so run the bank step from localhost.
+
+### Connect Claude Desktop (local)
 
 In the app open **AI connections**, create a connection, and copy the configuration it shows (the token appears once). Paste it into `claude_desktop_config.json` and replace `/path/to` with where this repo lives. Use a placeholder in anything you commit:
 

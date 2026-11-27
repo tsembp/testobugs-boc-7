@@ -13,6 +13,7 @@ Updated 27 November 2026. Update this living record as code lands. Start with th
 | Intent and quote fixtures, rules, and SQLite | Implemented, offline verified | Proposal intake, scoped read, deterministic classification, idempotency, and demo seed data. |
 | MCP adapter | Implemented, offline and stdio verified | `app/mcp_server/`: `list_invoices`, `read_invoice`, `propose_payment`, `get_payment_status`, legacy `propose_purchase`. Driven over real stdio in the browser check; not yet from Claude Desktop. |
 | Invoice Guard backend | Implemented, offline verified | Businesses, hashed agent tokens with revoke, suppliers, invoices and PDF hidden-text reading, shared scam list, nine checks, owner decisions, recheck at start-approval. See [invoice-guard.md](invoice-guard.md). |
+| AI connector (remote MCP) | Implemented, verified over a public tunnel | `/mcp` on the same app, token in a header or the URL. `app/scripts/share.sh`, `app/Dockerfile`. Not yet tried from claude.ai. |
 | Owner web app | Implemented, browser verified with a MOCKED bank | `app/gateway/web/static`, served at `/app`. The BoC approval click-through for Invoice Guard payments is SANDBOX and not yet run. |
 | Jinius access | Unverified | Historical [integration findings](../notes/findings/jinius-findings.md). No dependency for personal checkout. |
 

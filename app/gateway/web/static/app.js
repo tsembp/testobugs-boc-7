@@ -5,6 +5,11 @@
 const view = document.getElementById('view');
 const STR = {
   en: {
+    publicAddress: 'Public address of this app', localOnly: 'This address only works on this computer. Run scripts/share.sh to get a public address, then paste it here.',
+    claudeAi: 'Connect from claude.ai', connectorUrl: 'Connector URL', connectorWarn: 'This URL contains the connection’s secret. Treat it like a password. Switching the connection off cancels it.',
+    claudeSteps: ['Open claude.ai, then Settings, then Connectors.', 'Choose Add custom connector.', 'Name it Entoli and paste the connector URL.', 'Ask Claude to read your invoices and propose payments.'],
+    planNote: 'Custom connectors need a Claude plan that allows them. Check in your claude.ai settings.',
+    otherApps: 'Claude Code and other apps', localAlt: 'Local alternative: Claude Desktop',
     connections: 'Your connections', home: 'Home', invoices: 'Invoices', suppliers: 'Suppliers', ai: 'AI connections', activity: 'Activity',
     signOut: 'Sign out', signInTitle: 'Sign in to Entoli', pickBusiness: 'Choose a business (demo)',
     orPaste: 'Or paste an owner token', tokenLabel: 'Owner token', signIn: 'Sign in', badToken: 'That token was not accepted.',
@@ -30,7 +35,7 @@ const STR = {
     trusted: 'Trusted suppliers', trustedHelp: 'Entoli checks every invoice against this list. Only you can change a supplier’s bank account, never an invoice or an AI.',
     addSupplier: 'Add a supplier', usual: 'Usual invoice (EUR)', usuallyShort: 'usual invoice',
     confirmAccountChange: 'You are changing this supplier’s bank account. Only do this if the supplier told you directly. Continue?',
-    aiHelp: 'Connect an AI assistant (for example Claude Desktop). It can read invoices and propose payments. It can never pay.',
+    aiHelp: 'Connect an AI assistant such as Claude. It can read invoices and propose payments. It can never pay.',
     connectionName: 'Name of this AI', limit: 'Limit per payment (EUR, optional)', createConnection: 'Create connection',
     tokenOnce: 'Copy this now. It is shown only once.', configHelp: 'Claude Desktop configuration. Replace /path/to with the folder where Entoli is installed.',
     copy: 'Copy', copied: 'Copied', revoke: 'Switch off', revoked: 'switched off', active: 'on', changeLimit: 'Change limit',
@@ -38,6 +43,11 @@ const STR = {
     noAgents: 'No AI connections yet.', noActivity: 'Nothing has happened yet.', loading: 'Loading…',
   },
   el: {
+    publicAddress: 'Δημόσια διεύθυνση της εφαρμογής', localOnly: 'Αυτή η διεύθυνση λειτουργεί μόνο σε αυτόν τον υπολογιστή. Τρέξτε scripts/share.sh για δημόσια διεύθυνση και επικολλήστε την εδώ.',
+    claudeAi: 'Σύνδεση από το claude.ai', connectorUrl: 'URL σύνδεσης', connectorWarn: 'Αυτό το URL περιέχει το μυστικό της σύνδεσης. Αντιμετωπίστε το σαν κωδικό. Η απενεργοποίηση της σύνδεσης το ακυρώνει.',
+    claudeSteps: ['Ανοίξτε το claude.ai, μετά Ρυθμίσεις, μετά Συνδέσεις.', 'Επιλέξτε Προσθήκη προσαρμοσμένης σύνδεσης.', 'Ονομάστε την Entoli και επικολλήστε το URL.', 'Ζητήστε από το Claude να διαβάσει τα τιμολόγιά σας και να προτείνει πληρωμές.'],
+    planNote: 'Οι προσαρμοσμένες συνδέσεις θέλουν πακέτο Claude που τις επιτρέπει. Ελέγξτε στις ρυθμίσεις του claude.ai.',
+    otherApps: 'Claude Code και άλλες εφαρμογές', localAlt: 'Τοπική εναλλακτική: Claude Desktop',
     connections: 'Οι συνδέσεις σας', home: 'Αρχική', invoices: 'Τιμολόγια', suppliers: 'Προμηθευτές', ai: 'Συνδέσεις AI', activity: 'Δραστηριότητα',
     signOut: 'Αποσύνδεση', signInTitle: 'Σύνδεση στο Entoli', pickBusiness: 'Επιλέξτε επιχείρηση (demo)',
     orPaste: 'Ή επικολλήστε token ιδιοκτήτη', tokenLabel: 'Token ιδιοκτήτη', signIn: 'Σύνδεση', badToken: 'Το token δεν έγινε δεκτό.',
@@ -63,7 +73,7 @@ const STR = {
     trusted: 'Έμπιστοι προμηθευτές', trustedHelp: 'Το Entoli ελέγχει κάθε τιμολόγιο με αυτή τη λίστα. Μόνο εσείς αλλάζετε τον τραπεζικό λογαριασμό ενός προμηθευτή, ποτέ ένα τιμολόγιο ή ένα AI.',
     addSupplier: 'Προσθήκη προμηθευτή', usual: 'Συνήθες τιμολόγιο (EUR)', usuallyShort: 'συνήθες τιμολόγιο',
     confirmAccountChange: 'Αλλάζετε τον τραπεζικό λογαριασμό του προμηθευτή. Κάντε το μόνο αν σας το είπε ο ίδιος ο προμηθευτής. Συνέχεια;',
-    aiHelp: 'Συνδέστε έναν βοηθό AI (π.χ. Claude Desktop). Μπορεί να διαβάζει τιμολόγια και να προτείνει πληρωμές. Δεν μπορεί ποτέ να πληρώσει.',
+    aiHelp: 'Συνδέστε έναν βοηθό AI όπως το Claude. Μπορεί να διαβάζει τιμολόγια και να προτείνει πληρωμές. Δεν μπορεί ποτέ να πληρώσει.',
     connectionName: 'Όνομα αυτού του AI', limit: 'Όριο ανά πληρωμή (EUR, προαιρετικό)', createConnection: 'Δημιουργία σύνδεσης',
     tokenOnce: 'Αντιγράψτε το τώρα. Εμφανίζεται μόνο μία φορά.', configHelp: 'Ρύθμιση Claude Desktop. Αντικαταστήστε το /path/to με τον φάκελο εγκατάστασης του Entoli.',
     copy: 'Αντιγραφή', copied: 'Αντιγράφηκε', revoke: 'Απενεργοποίηση', revoked: 'απενεργοποιημένο', active: 'ενεργό', changeLimit: 'Αλλαγή ορίου',
@@ -422,8 +432,9 @@ async function renderSuppliers() {
 
 // ---------------------------------------------------------------- AI connections
 function copyButton(text) {
+  const get = typeof text === 'function' ? text : () => text;
   const b = h('button', { class: 'small', type: 'button', onclick: async () => {
-    try { await navigator.clipboard.writeText(text); b.textContent = t('copied'); } catch { toast(text); }
+    try { await navigator.clipboard.writeText(get()); b.textContent = t('copied'); } catch { toast(get()); }
   } }, t('copy'));
   return b;
 }
@@ -437,7 +448,37 @@ function claudeConfig(token) {
   }, null, 2);
 }
 
+function connectorPanel(token, serverPublicUrl) {
+  const remembered = (() => { try { return localStorage.getItem('entoli_public_url'); } catch { return null; } })();
+  const base = h('input', { id: 'pub', value: serverPublicUrl || remembered || location.origin });
+  const url = h('pre', {});
+  const command = h('pre', {});
+  const local = h('div', { class: 'notice warn', hidden: true }, t('localOnly'));
+  const update = () => {
+    const address = base.value.trim().replace(/\/+$/, '');
+    try { localStorage.setItem('entoli_public_url', address); } catch {}
+    url.textContent = `${address}/mcp/t/${token}`;
+    command.textContent = `claude mcp add --transport http entoli ${address}/mcp --header "Authorization: Bearer ${token}"`;
+    local.hidden = !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(address);
+  };
+  base.addEventListener('input', update);
+  update();
+  const config = claudeConfig(token);
+  return h('div', {},
+    h('div', { class: 'notice warn' }, t('tokenOnce')),
+    h('label', { for: 'pub' }, t('publicAddress')), base, local,
+    h('h2', {}, t('claudeAi')),
+    h('ol', { class: 'steps' }, t('claudeSteps').map((step) => h('li', {}, step))),
+    h('label', {}, t('connectorUrl')), url,
+    h('div', { class: 'actions' }, copyButton(() => url.textContent)),
+    h('p', { class: 'small muted' }, t('connectorWarn'), ' ', t('planNote')),
+    h('h2', {}, t('otherApps')), command, copyButton(() => command.textContent),
+    h('details', {}, h('summary', {}, t('localAlt')),
+      h('p', { class: 'small muted' }, t('configHelp')), h('pre', {}, config), copyButton(config)));
+}
+
 async function renderAi() {
+  const cfg = await fetch('/v1/config').then((r) => r.json()).catch(() => ({}));
   const created = h('div', {});
   const name = h('input', { id: 'a-name', required: true, placeholder: 'Maria’s AI' });
   const limit = h('input', { id: 'a-lim', inputmode: 'decimal' });
@@ -448,10 +489,7 @@ async function renderAi() {
       const cents = limit.value.trim() ? parseEuros(limit.value) : null;
       try {
         const agent = await api('/v1/agents', { method: 'POST', json: { name: name.value, max_payment_minor: cents } });
-        const config = claudeConfig(agent.token);
-        created.replaceChildren(h('div', { class: 'notice warn' }, t('tokenOnce')),
-          h('pre', {}, agent.token), copyButton(agent.token),
-          h('p', { class: 'small muted' }, t('configHelp')), h('pre', {}, config), copyButton(config));
+        created.replaceChildren(connectorPanel(agent.token, cfg.public_url));
         name.value = ''; limit.value = ''; err.hidden = true;
         list.replaceChildren(...(await agentRows()));
       } catch (error) { err.hidden = false; err.textContent = error.message; }
