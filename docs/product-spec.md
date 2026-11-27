@@ -39,7 +39,7 @@ Agent-supplied text can help explain the request. Classification uses structured
 
 - Gateway, deterministic checks, single-payment sandbox adapter and callback first, then local MCP and the review UI.
 - Business batches, account management, card checkout, refunds, live merchant integrations, and Jinius are follow-on work. The demo merchant accepts bank transfers.
-- The verified bank evidence is a manual transfer through login, OTP, and `CPLT`. The Entoli callback, MCP, UI, and quote fixtures are planned at this baseline.
+- The team verified a manual sandbox transfer and a live EUR 180 checkout through the Entoli callback. Both reached `CPLT` after human bank approval. The MCP and UI clients are tracked in the handoff.
 - Show the source behind each decision. A pilot can measure preparation and review time, genuine issues caught, and legitimate payments held for review.
 
 See [backend specification](backend-spec.md), [implementation handoff](implementation.md), and [BoC sandbox integration](boc-api.md).

@@ -1,0 +1,4 @@
+# Local checkout data
+.entoli/
+*.sqlite3
+*.sqlite3-*
