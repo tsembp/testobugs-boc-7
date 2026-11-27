@@ -26,6 +26,10 @@ def require_actor(
         for token, actor in request.app.state.actor_tokens:
             if compare_digest(provided, token):
                 return actor
+        identity = getattr(request.app.state, "identity", None)
+        actor = identity.resolve(credentials.credentials) if identity else None
+        if actor:
+            return actor
     raise HTTPException(401, "Valid credentials are required.", headers={"WWW-Authenticate": "Bearer"})
 
 

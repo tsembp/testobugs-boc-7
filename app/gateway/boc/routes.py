@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
 from gateway.auth import Actor, require_owner
+from gateway.boc.approvable import Approvable
 from gateway.boc.attempts import AttemptConflict
 from gateway.boc.client import BocError
 
@@ -39,14 +40,10 @@ def _bank_client(request: Request):
     return client
 
 
-@router.post("/v1/payments/{proposal_id}/start-approval")
-def start_approval(
-    proposal_id: str, request: Request, response: Response,
-    actor: Annotated[Actor, Depends(require_owner)],
-) -> dict:
-    proposal = request.app.state.purchases.get_for_owner(proposal_id, actor.owner_id)
+def _hotel_approvable(request: Request, proposal_id: str, owner_id: str) -> Approvable | None:
+    proposal = request.app.state.purchases.get_for_owner(proposal_id, owner_id)
     if proposal is None:
-        raise HTTPException(404, "Payment proposal not found.")
+        return None
     if proposal.decision != "CLEAR":
         raise HTTPException(409, "This payment requires a clear proposal.")
     if (
@@ -57,24 +54,42 @@ def start_approval(
     expiry = min(proposal.quote_expires_at.timestamp(), time.time() + APPROVAL_LIFETIME_SECONDS)
     if expiry <= time.time():
         raise HTTPException(409, "The quote has expired. Get a new quote before paying.")
+    return Approvable(
+        owner_id=owner_id, purchase_id=proposal.purchase_id, quote_id=proposal.quote_id,
+        bank_id=proposal.checked_recipient.bank_id, account_id=proposal.checked_recipient.account_id,
+        amount_minor=proposal.amount_minor, currency=proposal.currency, expires_at=expiry,
+    )
+
+
+@router.post("/v1/payments/{proposal_id}/start-approval")
+def start_approval(
+    proposal_id: str, request: Request, response: Response,
+    actor: Annotated[Actor, Depends(require_owner)],
+) -> dict:
+    # Hotel proposals (legacy) and invoice payments share the same bank flow below.
+    approvable = _hotel_approvable(request, proposal_id, actor.owner_id)
+    if approvable is None:
+        approvable = request.app.state.invoice_guard.approvable(proposal_id, actor.owner_id)
+    if approvable is None:
+        raise HTTPException(404, "Payment proposal not found.")
+    expiry = approvable.expires_at
 
     bank = _bank_client(request)
     attempts = request.app.state.attempts
     browser = _browser_session(request) or secrets.token_urlsafe(32)
     browser_hash = _digest(browser)
     state = hmac.new(browser.encode(), proposal_id.encode(), "sha256").hexdigest()
-    recipient = proposal.checked_recipient
     payment = {
-        "bank_id": recipient.bank_id,
-        "account_id": recipient.account_id,
-        "amount_minor": proposal.amount_minor,
-        "currency": proposal.currency,
+        "bank_id": approvable.bank_id,
+        "account_id": approvable.account_id,
+        "amount_minor": approvable.amount_minor,
+        "currency": approvable.currency,
         "reference": f"ENTOLI-{_digest(proposal_id)[:16]}",
     }
     try:
         existing = attempts.reserve(
-            proposal_id=proposal_id, owner_id=actor.owner_id, purchase_id=proposal.purchase_id,
-            quote_id=proposal.quote_id, browser_hash=browser_hash, state_hash=_digest(state),
+            proposal_id=proposal_id, owner_id=actor.owner_id, purchase_id=approvable.purchase_id,
+            quote_id=approvable.quote_id, browser_hash=browser_hash, state_hash=_digest(state),
             expires_at=expiry, **payment,
         )
     except AttemptConflict:
@@ -151,16 +166,20 @@ def bank_callback(request: Request):
                 attempts.finish(
                     attempt.proposal_id, previous_status="EXECUTING", status="NEEDS_RECONCILIATION",
                 )
+    if claimed or attempt.payment_status == "AWAITING_BANK_APPROVAL":
+        request.app.state.invoice_guard.on_payment_result(attempt.owner_id, attempt.proposal_id)
     return RedirectResponse(
         f"/v1/payments/{attempt.proposal_id}/bank-result", status_code=303,
     )
 
 
 @router.get("/v1/payments/{proposal_id}/bank-result", include_in_schema=False)
-def bank_result(proposal_id: str, request: Request) -> dict:
+def bank_result(proposal_id: str, request: Request):
     browser = _browser_session(request)
     if browser:
         result = request.app.state.attempts.browser_result(proposal_id, _digest(browser))
         if result:
+            if "text/html" in request.headers.get("accept", "") and request.app.state.web_enabled:
+                return RedirectResponse(f"/app/#/home?paid={proposal_id}", status_code=303)
             return result
     raise HTTPException(404, "Payment result not found for this browser session.")

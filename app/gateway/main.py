@@ -1,19 +1,55 @@
+import json
 import os
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
+from gateway import seed
+from gateway.activity import ActivityLog
+from gateway.activity import router as activity_router
 from gateway.auth import DEMO_AGENT_ID, DEMO_OWNER_ID, Actor
 from gateway.boc.attempts import AttemptRepository
 from gateway.boc.client import BocClient
 from gateway.boc.routes import router as bank_router
+from gateway.db import init_schema
+from gateway.guard.payments import InvoiceGuard
+from gateway.guard.routes import router as guard_router
+from gateway.guard.scam import ScamList, load_flag_secret
+from gateway.identity import Identity
+from gateway.identity import router as identity_router
+from gateway.invoices.repository import InvoiceRepository
+from gateway.invoices.routes import router as invoice_router
 from gateway.purchases import PurchaseRepository
 from gateway.purchases.routes import router as proposal_router
+from gateway.suppliers import SupplierRepository
+from gateway.suppliers import router as supplier_router
+
+WEB_DIR = Path(__file__).parent / "web" / "static"
+
+
+def _env_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes"}
+
+
+def _owner_tokens_from_env() -> dict[str, str]:
+    raw = os.getenv("ENTOLI_OWNER_TOKENS")
+    if not raw:
+        return {}
+    try:
+        tokens = json.loads(raw)
+    except ValueError:
+        raise ValueError("ENTOLI_OWNER_TOKENS must be a JSON object of {token: owner_id}.") from None
+    if not isinstance(tokens, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in tokens.items()):
+        raise ValueError("ENTOLI_OWNER_TOKENS must be a JSON object of {token: owner_id}.")
+    return tokens
 
 
 def create_app(
@@ -23,6 +59,10 @@ def create_app(
     agent_token: str | None = None,
     boc_client: BocClient | None = None,
     demo_recipient_account_id: str | None = None,
+    owner_tokens: dict[str, str] | None = None,
+    seed_demo: bool | None = None,
+    demo_login: bool | None = None,
+    flag_secret: bytes | None = None,
 ) -> FastAPI:
     path = Path(db_path or os.getenv("ENTOLI_DB_PATH", ".entoli/payments.sqlite3"))
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -33,6 +73,28 @@ def create_app(
     demo_recipient_account_id = demo_recipient_account_id or os.getenv("ENTOLI_DEMO_RECIPIENT_ACCOUNT_ID")
     attempts = AttemptRepository(path)
     purchases = PurchaseRepository(path, has_payment_attempt=attempts.has_conflict)
+    init_schema(path)
+    data_dir = path.parent
+
+    identity = Identity(path, {**_owner_tokens_from_env(), **(owner_tokens or {})})
+    seed.seed_owners(identity)
+    for configured_owner in identity.owner_tokens.values():
+        if not identity.owner_exists(configured_owner):
+            raise ValueError(f"ENTOLI_OWNER_TOKENS names an unknown business: {configured_owner}")
+    demo_login = _env_flag("ENTOLI_DEMO_LOGIN") if demo_login is None else demo_login
+    demo_tokens: dict[str, str] = {}
+    if demo_login:  # hackathon only: lets the sign-in screen pick a demo business without pasting a token
+        for owner in identity.owners():
+            demo_tokens[owner["owner_id"]] = "eow_" + secrets.token_urlsafe(24)
+            identity.add_owner_token(demo_tokens[owner["owner_id"]], owner["owner_id"])
+    suppliers = SupplierRepository(path)
+    invoices = InvoiceRepository(path, data_dir / "files")
+    scam = ScamList(path, flag_secret or load_flag_secret(path))
+    activity = ActivityLog(path)
+    if _env_flag("ENTOLI_SEED_DEMO") if seed_demo is None else seed_demo:
+        seed.seed_demo(suppliers=suppliers, invoices=invoices, scam=scam, data_dir=data_dir)
+    guard = InvoiceGuard(path, invoices=invoices, suppliers=suppliers, scam=scam, identity=identity,
+                         activity=activity, attempts=attempts)
     if demo_recipient_account_id:
         purchases.seed_demo(owner_id=DEMO_OWNER_ID, recipient_account_id=demo_recipient_account_id)
     else:
@@ -61,6 +123,13 @@ def create_app(
     app.state.boc_client = boc_client
     app.state.attempts = attempts
     app.state.purchases = purchases
+    app.state.identity = identity
+    app.state.suppliers = suppliers
+    app.state.invoices = invoices
+    app.state.activity = activity
+    app.state.invoice_guard = guard
+    app.state.scam = scam
+    app.state.web_enabled = WEB_DIR.is_dir()
     app.state.actor_tokens = tuple(
         (value.encode(), actor)
         for value, actor in (
@@ -78,7 +147,7 @@ def create_app(
     @app.middleware("http")
     async def private_payment_responses(request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith(("/v1/payments", "/v1/bank/")):
+        if request.url.path.startswith("/v1/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
         return response
@@ -87,6 +156,33 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    app.include_router(guard_router)  # before the legacy router: GET /v1/payments (list) lives here
     app.include_router(proposal_router)
     app.include_router(bank_router)
+    app.include_router(identity_router)
+    app.include_router(supplier_router)
+    app.include_router(invoice_router)
+    app.include_router(activity_router)
+
+    if demo_login:
+        class DemoLogin(BaseModel):
+            owner_id: str
+
+        @app.get("/v1/demo/businesses", tags=["demo"])
+        def demo_businesses() -> dict:
+            return {"businesses": identity.owners()}
+
+        @app.post("/v1/demo/login", tags=["demo"])
+        def demo_sign_in(body: DemoLogin) -> dict:
+            token = demo_tokens.get(body.owner_id)
+            if token is None:
+                raise HTTPException(404, "Unknown business.")
+            return {"token": token, "owner_id": body.owner_id}
+
+    if WEB_DIR.is_dir():
+        @app.get("/", include_in_schema=False)
+        def home() -> RedirectResponse:
+            return RedirectResponse("/app/")
+
+        app.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="web")
     return app
