@@ -41,6 +41,13 @@ const STR = {
     copy: 'Copy', copied: 'Copied', revoke: 'Switch off', revoked: 'switched off', active: 'on', changeLimit: 'Change limit',
     confirmRevoke: 'Switch off this AI connection? It stops working immediately.', noLimit: 'no limit', limitPrompt: 'New limit in EUR (empty = no limit)',
     noAgents: 'No AI connections yet.', noActivity: 'Nothing has happened yet.', loading: 'Loading…',
+    tagline: 'Invoice Guard', owner: 'Owner', demoBiz: 'Demo business',
+    heroA: 'Your AI handles the invoices.', heroB: 'You keep the final say.',
+    heroPoints: ['Every proposed payment is checked against your trusted suppliers.', 'Hidden tricks in invoices and known scam accounts are blocked.', 'Nothing moves until you approve it at Bank of Cyprus.'],
+    sticker: 'BoC Fintech Hackathon 7.0', signInLede: 'Pick a business to explore the demo.',
+    payLede: 'What your AI proposed, checked against your trusted suppliers.',
+    invLede: 'Upload a PDF and Entoli reads it. Your AI can only pay invoices listed here.',
+    actLede: 'Every proposal, decision and block, newest first.',
   },
   el: {
     publicAddress: 'Δημόσια διεύθυνση της εφαρμογής', localOnly: 'Αυτή η διεύθυνση λειτουργεί μόνο σε αυτόν τον υπολογιστή. Τρέξτε scripts/share.sh για δημόσια διεύθυνση και επικολλήστε την εδώ.',
@@ -79,6 +86,13 @@ const STR = {
     copy: 'Αντιγραφή', copied: 'Αντιγράφηκε', revoke: 'Απενεργοποίηση', revoked: 'απενεργοποιημένο', active: 'ενεργό', changeLimit: 'Αλλαγή ορίου',
     confirmRevoke: 'Να απενεργοποιηθεί αυτή η σύνδεση AI; Σταματά αμέσως.', noLimit: 'χωρίς όριο', limitPrompt: 'Νέο όριο σε EUR (κενό = χωρίς όριο)',
     noAgents: 'Δεν υπάρχουν συνδέσεις AI ακόμη.', noActivity: 'Δεν έχει γίνει τίποτα ακόμη.', loading: 'Φόρτωση…',
+    tagline: 'Invoice Guard', owner: 'Ιδιοκτήτης', demoBiz: 'Επιχείρηση demo',
+    heroA: 'Το AI σας χειρίζεται τα τιμολόγια.', heroB: 'Η τελική απόφαση μένει σε εσάς.',
+    heroPoints: ['Κάθε προτεινόμενη πληρωμή ελέγχεται με τους έμπιστους προμηθευτές σας.', 'Κρυφά κόλπα στα τιμολόγια και γνωστοί λογαριασμοί απάτης μπλοκάρονται.', 'Τίποτα δεν πληρώνεται μέχρι να εγκρίνετε στην Τράπεζα Κύπρου.'],
+    sticker: 'BoC Fintech Hackathon 7.0', signInLede: 'Επιλέξτε μια επιχείρηση για να δείτε το demo.',
+    payLede: 'Ό,τι πρότεινε το AI σας, ελεγμένο με τους έμπιστους προμηθευτές σας.',
+    invLede: 'Ανεβάστε ένα PDF και το Entoli το διαβάζει. Το AI σας πληρώνει μόνο τιμολόγια αυτής της λίστας.',
+    actLede: 'Κάθε πρόταση, απόφαση και μπλοκάρισμα, τα νεότερα πρώτα.',
   },
 };
 let lang = localStorage.getItem('entoli_lang') === 'el' ? 'el' : 'en';
@@ -101,6 +115,46 @@ function h(tag, attrs, ...kids) {
   }
   return el;
 }
+
+// Fixed icon markup (never user text). Simple 24px line icons drawn for Entoli.
+const ICONS = {
+  home: '<path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M9.5 20v-5.5h5V20"/>',
+  invoices: '<path d="M6 3h9l4 4v14H6z"/><path d="M14.5 3v4.5H19"/><path d="M9 12h7M9 16h5"/>',
+  suppliers: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
+  ai: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><path d="M12 8.5 13.3 11 16 12l-2.7 1L12 15.5 10.7 13 8 12l2.7-1z"/><rect x="5.5" y="5.5" width="13" height="13" rx="4"/>',
+  activity: '<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>',
+  shield: '<path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  alert: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17h.01"/>',
+  coins: '<ellipse cx="9" cy="7" rx="5.5" ry="2.5"/><path d="M3.5 7v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5V7"/><path d="M9.5 16.4c.6 1.2 2.9 2.1 5.5 2.1 3 0 5.5-1.1 5.5-2.5v-4c0-1.2-1.8-2.2-4.3-2.4"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 9.5h18M16 14h1.5"/>',
+  eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 8.5 4.5 9.5 6-.5.8-1.6 2.2-3.2 3.5M6.6 7.6C4.6 8.9 3.2 10.8 2.5 12c1 1.5 4.5 6 9.5 6 1.5 0 2.9-.4 4.1-1"/><path d="M9.9 10a3 3 0 0 0 4.2 4.2"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
+  upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>',
+};
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8'); svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('class', 'ico'); svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = ICONS[name];
+  return svg;
+}
+const initials = (name) => String(name).replace(/['’]/g, '').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
+const hue = (name) => [...String(name)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 6;
+const avatar = (name) => h('span', { class: 'avatar a' + hue(name), 'aria-hidden': 'true' }, initials(name));
+const brandMark = () => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'none'); svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = '<path d="M16.5 6.5h-7.5v11h7.5M9 12h5.5" stroke="#fbfaf6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+  return h('span', { class: 'mark' }, svg);
+};
+const brand = () => [brandMark(), h('span', { class: 'word' }, h('span', { class: 'name' }, 'Entoli'), h('span', { class: 'tag' }, t('tagline')))];
+const pageHead = (title, lede) => h('div', { class: 'page-head' },
+  session.name ? h('div', { class: 'eyebrow' }, session.name) : null, h('h1', {}, title), lede ? h('p', { class: 'lede' }, lede) : null);
+const empty = (name, text) => h('div', { class: 'empty' }, h('span', { class: 'badge' }, icon(name)), h('p', {}, text));
 
 const session = {
   get token() { try { return sessionStorage.getItem('entoli_token'); } catch { return null; } },
@@ -216,15 +270,19 @@ function chrome() {
   top.hidden = !session.token;
   document.body.classList.toggle('shell', !!session.token);
   document.getElementById('who').textContent = session.name;
+  document.getElementById('role').textContent = t('owner');
+  document.getElementById('who-avatar').className = 'avatar a' + hue(session.name);
+  document.getElementById('who-avatar').textContent = initials(session.name);
+  document.getElementById('brand').replaceChildren(...brand());
   document.getElementById('signout').textContent = t('signOut');
   document.getElementById('lang').textContent = lang === 'en' ? 'Ελληνικά' : 'English';
   const { name } = currentRoute();
   const nav = document.getElementById('nav');
   if (!nav.children.length) {
-    nav.append(h('span', { class: 'nav-pill', 'aria-hidden': 'true' }), ...Object.keys(routes).map((key) => h('a', { href: '#/' + key, 'data-route': key })));
+    nav.append(h('span', { class: 'nav-pill', 'aria-hidden': 'true' }), ...Object.keys(routes).map((key) => h('a', { href: '#/' + key, 'data-route': key }, icon(key), h('span', {}))));
   }
   for (const link of nav.querySelectorAll('a')) {
-    link.textContent = t(link.dataset.route);
+    link.lastChild.textContent = t(link.dataset.route);
     link.classList.toggle('on', link.dataset.route === name);
     if (link.dataset.route === name) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
@@ -287,8 +345,8 @@ document.getElementById('lang').addEventListener('click', () => {
 window.addEventListener('hashchange', render);
 
 // ---------------------------------------------------------------- rows
-const stateTag = (key, label) => h('span', { class: 'state' }, h('span', { class: 'dot ' + key }), label);
-const who = (title, sub) => h('div', { class: 'c-who' }, h('span', { class: 'title' }, title), h('span', { class: 'sub mono' }, sub));
+const stateTag = (key, label) => h('span', { class: 'state s-' + key }, h('span', { class: 'dot ' + key }), label);
+const who = (title, sub) => h('div', { class: 'c-who' }, avatar(title), h('div', { class: 'txt' }, h('span', { class: 'title' }, title), h('span', { class: 'sub mono' }, sub)));
 const receipt = (label, value) => h('div', { class: 'receipt' }, h('span', {}, label), h('span', { class: 'mono' }, value));
 
 // ---------------------------------------------------------------- sign in
@@ -316,15 +374,22 @@ async function renderSignIn() {
           const res = await fetch('/v1/demo/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ owner_id: b.owner_id }) });
           if (res.ok) finish((await res.json()).token); else button.classList.remove('busy');
         },
-      }, b.name)));
+      }, avatar(b.name), h('span', {}, b.name, h('span', { class: 'hint' }, t('demoBiz'))), h('span', { class: 'go' }, icon('arrow')))));
     }
   } catch { /* demo sign-in is optional */ }
   view.replaceChildren(h('div', { class: 'signin stack' },
-    h('h1', {}, t('signInTitle')), businesses,
-    h('h2', {}, t('orPaste')),
-    h('form', { onsubmit: (e) => { e.preventDefault(); if (tokenInput.value.trim()) finish(tokenInput.value.trim()); } },
-      h('label', { for: 'tok' }, t('tokenLabel')), tokenInput, error,
-      h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, t('signIn'))))));
+    h('section', { class: 'signin-hero' },
+      h('span', { class: 'ring' }), h('span', { class: 'ring r2' }),
+      h('div', { class: 'brand' }, brand()),
+      h('h1', {}, t('heroA'), ' ', h('em', {}, t('heroB'))),
+      h('ul', {}, t('heroPoints').map((point) => h('li', {}, h('span', { class: 'tick' }, icon('check')), point))),
+      h('span', { class: 'sticker' }, icon('shield'), t('sticker'))),
+    h('section', { class: 'signin-main' }, h('div', { class: 'inner stack' },
+      h('div', { class: 'page-head' }, h('h1', {}, t('signInTitle')), h('p', { class: 'lede' }, t('signInLede'))), businesses,
+      h('h2', {}, t('orPaste')),
+      h('form', { onsubmit: (e) => { e.preventDefault(); if (tokenInput.value.trim()) finish(tokenInput.value.trim()); } },
+        h('label', { for: 'tok' }, t('tokenLabel')), tokenInput, error,
+        h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, t('signIn'), icon('arrow'))))))));
 }
 
 // ---------------------------------------------------------------- home
@@ -348,8 +413,8 @@ function paymentCard(p, refresh) {
     refresh();
   });
   const actions = [];
-  if (p.state === 'ready') actions.push(h('button', { class: 'primary', onclick: bank }, t('approveBank')));
-  if (p.state === 'in_progress') actions.push(h('button', { class: 'primary', onclick: bank }, t('continueBank')));
+  if (p.state === 'ready') actions.push(h('button', { class: 'primary', onclick: bank }, icon('lock'), t('approveBank')));
+  if (p.state === 'in_progress') actions.push(h('button', { class: 'primary', onclick: bank }, t('continueBank'), icon('arrow')));
   if (p.state === 'needs_you') actions.push(
     h('button', { class: 'primary', onclick: decide('approve') }, t('approve')),
     h('button', { onclick: decide('reject') }, t('reject')));
@@ -365,7 +430,7 @@ function paymentCard(p, refresh) {
     const line = { in_progress: t('inProgressLine'), rejected: t('rejectedLine'), failed: t('failedLine'), reconcile: t('reconcileLine') }[p.state];
     if (line) note.push(h('p', { class: 'reason' }, line));
   }
-  if (r.hidden_text) note.push(h('div', { class: 'hidden-box' }, h('strong', {}, t('hiddenTitle')), h('span', { class: 'quote' }, '“', r.hidden_text, '”')));
+  if (r.hidden_text) note.push(h('div', { class: 'hidden-box' }, icon('eyeoff'), h('strong', {}, t('hiddenTitle')), h('span', { class: 'quote' }, '“', r.hidden_text, '”')));
   return h('article', { class: 'card ' + p.state },
     who(r.supplier_name, r.invoice_no + ' · ' + r.masked_recipient),
     h('div', { class: 'c-amount' }, eur(r.amount_minor)),
@@ -391,9 +456,11 @@ async function renderHome(query) {
     if (signature === last) return;
     last = signature;
     const s = data.summary;
-    const parts = [[s.paid, t('paid')], [s.ready, t('ready')], [s.needs_you, t('needsYou')], [s.blocked, t('scamBlocked')], [eur(s.lost_minor), t('lost')]];
-    const stats = h('div', { class: 'status stats' }, parts.map(([n, label], i) => h('span', { class: 'stat' },
-      h('span', { class: 'fig' + (seen && figs[i] !== String(n) ? ' bump' : '') }, n), ' ', h('span', { class: 'lab' }, label))));
+    const parts = [[s.paid, t('paid'), 'paid', 'check'], [s.ready, t('ready'), 'ready', 'wallet'], [s.needs_you, t('needsYou'), 'needs' + (s.needs_you ? ' has' : ''), 'clock'],
+      [s.blocked, t('scamBlocked'), 'shield', 'shield'], [eur(s.lost_minor), t('lost'), 'lost' + (s.lost_minor ? '' : ' zero'), 'coins']];
+    const stats = h('div', { class: 'tiles' }, parts.map(([n, label, kind, ico], i) => h('div', { class: 'tile t-' + kind },
+      h('div', { class: 'top' }, h('span', { class: 'lab' }, label), h('span', { class: 'badge' }, icon(ico))),
+      h('span', { class: 'fig' + (seen && figs[i] !== String(n) ? ' bump' : '') }, n))));
     figs = parts.map(([n]) => String(n));
     const cards = data.payments.map((p) => {
       const card = paymentCard(p, draw);
@@ -402,8 +469,8 @@ async function renderHome(query) {
       return card;
     });
     seen = new Map(data.payments.map((p) => [p.proposal_id, p.state]));
-    holder.replaceChildren(h('h1', {}, t('payments')), stats, h('p', { class: 'statnote' }, t('homeNote')),
-      cards.length ? h('div', { class: 'ledger' }, cards) : h('div', { class: 'empty' }, t('noPayments')));
+    holder.replaceChildren(pageHead(t('payments'), t('payLede')), stats, h('p', { class: 'statnote' }, icon('lock'), t('homeNote')),
+      cards.length ? h('div', { class: 'ledger' }, cards) : empty('ai', t('noPayments')));
   };
   await draw();
   view.replaceChildren(...(location.hostname === 'localhost' ? [] : [h('div', { class: 'notice warn' }, t('useLocalhost'))]), holder);
@@ -493,9 +560,9 @@ async function renderInvoices() {
         } }, t('edit')) : null));
     return row;
   });
-  view.replaceChildren(h('h1', {}, t('invoices')),
+  view.replaceChildren(pageHead(t('invoices'), t('invLede')),
     h('form', {}, h('label', { for: 'pdf' }, t('uploadPdf')), fileInput, slot),
-    items.length ? h('div', { class: 'ledger' }, items) : h('div', { class: 'empty' }, t('noInvoices')));
+    items.length ? h('div', { class: 'ledger' }, items) : empty('invoices', t('noInvoices')));
 }
 
 // ---------------------------------------------------------------- suppliers
@@ -532,11 +599,11 @@ async function renderSuppliers() {
     row.replaceChildren(
       who(s.name, s.bank_id + ' · ' + s.masked_account),
       h('div', { class: 'c-amount' }, s.avg_amount_minor ? eur(s.avg_amount_minor) : ''),
-      h('div', { class: 'c-state' }, s.avg_amount_minor ? h('span', { class: 'state' }, t('usuallyShort')) : null),
+      h('div', { class: 'c-state' }, s.avg_amount_minor ? h('span', { class: 'state s-plain' }, t('usuallyShort')) : null),
       h('div', { class: 'c-actions' }, h('button', { class: 'ghost small', onclick: () => row.replaceChildren(h('div', { class: 'swap-in', style: 'grid-column: 1 / -1' }, supplierForm(s, reload))) }, t('edit'))));
     return row;
   });
-  view.replaceChildren(h('h1', {}, t('trusted')), h('p', { class: 'muted' }, t('trustedHelp')), (items.length ? h('div', { class: 'ledger' }, items) : null),
+  view.replaceChildren(pageHead(t('trusted'), t('trustedHelp')), (items.length ? h('div', { class: 'ledger' }, items) : null),
     h('h2', {}, t('addSupplier')), supplierForm(null, reload));
 }
 
@@ -608,7 +675,7 @@ async function renderAi() {
   h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, t('createConnection'))));
   const agentRows = async () => {
     const fresh = (await api('/v1/agents')).agents;
-    if (!fresh.length) return [h('div', { class: 'empty' }, t('noAgents'))];
+    if (!fresh.length) return [empty('ai', t('noAgents'))];
     return [h('div', { class: 'ledger' }, fresh.map((a) => h('article', { class: 'card' },
       who(a.name, when(a.created_at)),
       h('div', { class: 'c-amount' }, a.max_payment_minor ? eur(a.max_payment_minor) : ''),
@@ -626,15 +693,15 @@ async function renderAi() {
         } }, t('revoke'))] : null))))];
   };
   const list = h('div', {}, ...(await agentRows()));
-  view.replaceChildren(h('h1', {}, t('ai')), h('p', { class: 'muted' }, t('aiHelp')), form, created, h('h2', {}, t('connections')), list);
+  view.replaceChildren(pageHead(t('ai'), t('aiHelp')), form, created, h('h2', {}, t('connections')), list);
 }
 
 // ---------------------------------------------------------------- activity
 async function renderActivity() {
   const { activity } = await api('/v1/activity');
-  view.replaceChildren(h('h1', {}, t('activity')), activity.length
+  view.replaceChildren(pageHead(t('activity'), t('actLede')), activity.length
     ? h('ul', { class: 'timeline' }, activity.map((a) => h('li', {}, h('time', {}, when(a.at)), a.summary)))
-    : h('div', { class: 'empty' }, t('noActivity')));
+    : empty('activity', t('noActivity')));
 }
 
 document.documentElement.lang = lang;
