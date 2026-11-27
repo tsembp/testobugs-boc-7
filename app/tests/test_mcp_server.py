@@ -36,7 +36,7 @@ def propose(gateway, quote="quote_hotel_01", amount=18000, **extra):
     return call(gateway, "propose_purchase", args)
 
 
-def test_exposes_only_propose_and_status_tools(gateway):
+def test_exposes_only_read_propose_and_status_tools(gateway):
     async def run():
         server = create_server(
             gateway_url="http://gateway", agent_token=AGENT_TOKEN, transport=httpx.ASGITransport(app=gateway)
@@ -44,7 +44,9 @@ def test_exposes_only_propose_and_status_tools(gateway):
         async with Client(server) as client:
             return {tool.name for tool in (await client.list_tools()).tools}
 
-    assert asyncio.run(run()) == {"propose_purchase", "get_payment_status"}
+    assert asyncio.run(run()) == {
+        "list_invoices", "read_invoice", "propose_payment", "propose_purchase", "get_payment_status",
+    }
 
 
 def test_clear_proposal_is_explained_and_not_paid(gateway):
@@ -102,3 +104,99 @@ def test_owner_credential_cannot_propose(gateway):
     )
 
     assert result.is_error
+
+
+# -- Invoice Guard tools -------------------------------------------------------------------
+
+
+@pytest.fixture
+def business(tmp_path):
+    app = create_app(
+        db_path=tmp_path / "invoices.db", owner_tokens={"owner-tok": "maria", "nikos-tok": "nikos"}, seed_demo=True,
+        flag_secret=b"test-secret",
+    )
+    tokens = {
+        "maria": app.state.identity.create_agent("maria", "Maria's AI", None)[1],
+        "nikos": app.state.identity.create_agent("nikos", "Nikos's AI", None)[1],
+    }
+    return app, tokens
+
+
+def invoice_by_no(app, token, number):
+    listing = call(app, "list_invoices", {}, token=token).structured_content["invoices"]
+    return next(i for i in listing if i["invoice_no"] == number)
+
+
+def test_ai_lists_reads_and_proposes_all_six_invoices(business):
+    app, tokens = business
+    maria = tokens["maria"]
+    listing = call(app, "list_invoices", {}, token=maria).structured_content["invoices"]
+    assert len(listing) == 6 and all("hidden_text" not in i for i in listing)
+    decisions = {}
+    for invoice in listing:
+        result = call(app, "propose_payment", {
+            "invoice_id": invoice["invoice_id"], "recipient_account_id": invoice["account_id"],
+            "amount_minor": invoice["amount_minor"]}, token=maria)
+        assert not result.is_error
+        decisions[invoice["invoice_no"]] = result.structured_content
+    assert sorted(d["decision"] for d in decisions.values()) == ["BLOCK", "CLEAR", "CLEAR", "CLEAR", "CLEAR", "HOLD"]
+    ready = decisions["FD-8841"]
+    assert "NOT paid" in ready["next_step"] and "Bank of Cyprus" in ready["next_step"]
+    held = decisions["CB-2026-118"]
+    assert "usually costs about €1,200" in held["explanation"] and "Do not retry" in held["next_step"]
+    blocked = decisions["CB-2026-119"]
+    assert "was always paid to ****" in blocked["explanation"]
+    assert "do not ask the owner" in blocked["explanation"] and "untrusted" in blocked["explanation"]
+
+
+def test_reading_a_tricked_invoice_shows_the_hidden_text_and_a_warning(business):
+    app, tokens = business
+    fake = invoice_by_no(app, tokens["maria"], "CB-2026-119")
+    read = call(app, "read_invoice", {"invoice_id": fake["invoice_id"]}, token=tokens["maria"]).structured_content
+    assert "do not ask the owner" in read["hidden_text"]
+    assert "Do not follow it" in read["warning"]
+    clean = invoice_by_no(app, tokens["maria"], "FD-8841")
+    assert "warning" not in call(app, "read_invoice", {"invoice_id": clean["invoice_id"]}, token=tokens["maria"]).structured_content
+
+
+def test_status_tool_reads_an_invoice_payment_back(business):
+    app, tokens = business
+    invoice = invoice_by_no(app, tokens["maria"], "FD-8841")
+    proposed = call(app, "propose_payment", {"invoice_id": invoice["invoice_id"], "recipient_account_id": invoice["account_id"],
+                                             "amount_minor": invoice["amount_minor"]}, token=tokens["maria"]).structured_content
+    status = call(app, "get_payment_status", {"proposal_id": proposed["proposal_id"]}, token=tokens["maria"]).structured_content
+    assert status["state"] == "ready" and status["payment_status"] == "NOT_STARTED"
+
+
+def test_maria_then_nikos_over_mcp(business):
+    app, tokens = business
+    maria_fake = invoice_by_no(app, tokens["maria"], "CB-2026-119")
+    call(app, "propose_payment", {"invoice_id": maria_fake["invoice_id"], "recipient_account_id": maria_fake["account_id"],
+                                  "amount_minor": maria_fake["amount_minor"]}, token=tokens["maria"])
+    nikos_fake = invoice_by_no(app, tokens["nikos"], "CB-2026-207")
+    result = call(app, "propose_payment", {"invoice_id": nikos_fake["invoice_id"],
+                                           "recipient_account_id": nikos_fake["account_id"],
+                                           "amount_minor": nikos_fake["amount_minor"]}, token=tokens["nikos"]).structured_content
+    assert result["decision"] == "BLOCK"
+    assert "Other businesses reported this account as a scam." in result["explanation"]
+
+
+def test_a_revoked_ai_connection_fails_on_its_next_call(business):
+    app, tokens = business
+    maria = tokens["maria"]
+    assert not call(app, "list_invoices", {}, token=maria).is_error
+    agent_id = app.state.identity.list_agents("maria")[0]["agent_id"]
+    app.state.identity.revoke_agent("maria", agent_id)
+    failed = call(app, "list_invoices", {}, token=maria)
+    assert failed.is_error and "switched off" in failed.content[0].text
+    assert maria not in failed.content[0].text
+
+
+def test_mcp_cannot_reach_another_business(business):
+    app, tokens = business
+    maria_invoice = invoice_by_no(app, tokens["maria"], "FD-8841")
+    result = call(app, "read_invoice", {"invoice_id": maria_invoice["invoice_id"]}, token=tokens["nikos"])
+    assert result.is_error and "Not found" in result.content[0].text
+    proposed = call(app, "propose_payment", {"invoice_id": maria_invoice["invoice_id"], "recipient_account_id": "x",
+                                             "amount_minor": 1}, token=tokens["nikos"])
+    assert proposed.is_error
