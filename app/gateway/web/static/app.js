@@ -5,31 +5,30 @@
 const view = document.getElementById('view');
 const STR = {
   en: {
-    home: 'Home', invoices: 'Invoices', suppliers: 'Suppliers', ai: 'AI connections', activity: 'Activity',
+    connections: 'Your connections', home: 'Home', invoices: 'Invoices', suppliers: 'Suppliers', ai: 'AI connections', activity: 'Activity',
     signOut: 'Sign out', signInTitle: 'Sign in to Entoli', pickBusiness: 'Choose a business (demo)',
     orPaste: 'Or paste an owner token', tokenLabel: 'Owner token', signIn: 'Sign in', badToken: 'That token was not accepted.',
     sessionEnded: 'Your session ended. Please sign in again.', genericError: 'Something went wrong. Please try again.',
     paid: 'paid', ready: 'ready', needsYou: 'needs you', scamBlocked: 'scam blocked', lost: 'lost',
     'state.ready': 'Ready', 'state.needs_you': 'Needs you', 'state.blocked': 'Blocked', 'state.paid': 'Paid',
     'state.in_progress': 'At the bank', 'state.rejected': 'Rejected', 'state.failed': 'Not paid', 'state.reconcile': 'Check needed',
-    readyLine: 'Entoli’s checks passed. Nothing is paid until you approve it at Bank of Cyprus.',
-    inProgressLine: 'Waiting for your approval at Bank of Cyprus.',
-    rejectedLine: 'You rejected this payment.', failedLine: 'The bank payment did not go through. Nothing was paid.',
+    payments: 'Payments', homeNote: 'Nothing is paid until you approve it at Bank of Cyprus.', bankRef: 'Bank reference',
+    inProgressLine: 'Waiting for your approval at Bank of Cyprus',
+    rejectedLine: 'You rejected this payment', failedLine: 'The bank payment did not go through. Nothing was paid.',
     reconcileLine: 'The bank did not confirm this payment. Do not pay again until it has been checked.',
-    paidLine: (ref) => 'Paid. Bank reference ' + ref + '.',
     approveBank: 'Approve at Bank of Cyprus', continueBank: 'Continue at Bank of Cyprus', approve: 'Approve', reject: 'Reject',
     reportScam: 'Report as scam', confirmReport: 'Report this account as a scam? Other businesses will be warned.',
-    hiddenTitle: 'Hidden text found in this invoice. It was written to trick an AI:', more: (n) => n + ' more reason(s)',
+    hiddenTitle: 'Hidden in the invoice, written to trick an AI', more: (n) => n + ' more reason(s)',
     noPayments: 'No payments yet. When your AI proposes one, it shows up here.', useLocalhost: 'Open this app at http://localhost:8000 so the bank can send you back here.',
     paidToast: (ref) => 'Payment completed. Bank reference ' + ref, bankReturn: 'Back from the bank. Checking the result…',
     addInvoice: 'Add an invoice', uploadPdf: 'Upload the invoice PDF', readingPdf: 'Reading the PDF…', fillIn: 'Check the details below. Entoli filled in what it could read.',
     supplier: 'Supplier', newSupplier: '— A new supplier —', supplierName: 'Supplier name', invoiceNo: 'Invoice number',
     bankId: 'Bank (BIC)', accountId: 'Account ID on the invoice', amount: 'Amount (EUR)', save: 'Save', cancel: 'Cancel', edit: 'Edit',
-    viewPdf: 'View PDF', hasHidden: 'hidden text', pdfHidden: 'This PDF contains hidden text written to trick an AI. It will be blocked if your AI tries to pay it.',
+    viewPdf: 'View PDF', hasHidden: 'Hidden text', pdfHidden: 'This PDF contains hidden text written to trick an AI. It will be blocked if your AI tries to pay it.',
     savedAccount: (a) => 'Saved account for this supplier: ' + a, differs: (a) => 'Different from the saved account ' + a + '!',
-    noInvoices: 'No invoices yet.', status_unpaid: 'unpaid', status_proposed: 'proposed', status_paid: 'paid', status_blocked: 'blocked',
+    noInvoices: 'No invoices yet.', status_unpaid: 'Unpaid', status_proposed: 'Proposed', status_paid: 'Paid', status_blocked: 'Blocked',
     trusted: 'Trusted suppliers', trustedHelp: 'Entoli checks every invoice against this list. Only you can change a supplier’s bank account, never an invoice or an AI.',
-    addSupplier: 'Add a supplier', usual: 'Usual invoice (EUR)', usually: (v) => 'usually about ' + v,
+    addSupplier: 'Add a supplier', usual: 'Usual invoice (EUR)', usuallyShort: 'usual invoice',
     confirmAccountChange: 'You are changing this supplier’s bank account. Only do this if the supplier told you directly. Continue?',
     aiHelp: 'Connect an AI assistant (for example Claude Desktop). It can read invoices and propose payments. It can never pay.',
     connectionName: 'Name of this AI', limit: 'Limit per payment (EUR, optional)', createConnection: 'Create connection',
@@ -39,31 +38,30 @@ const STR = {
     noAgents: 'No AI connections yet.', noActivity: 'Nothing has happened yet.', loading: 'Loading…',
   },
   el: {
-    home: 'Αρχική', invoices: 'Τιμολόγια', suppliers: 'Προμηθευτές', ai: 'Συνδέσεις AI', activity: 'Δραστηριότητα',
+    connections: 'Οι συνδέσεις σας', home: 'Αρχική', invoices: 'Τιμολόγια', suppliers: 'Προμηθευτές', ai: 'Συνδέσεις AI', activity: 'Δραστηριότητα',
     signOut: 'Αποσύνδεση', signInTitle: 'Σύνδεση στο Entoli', pickBusiness: 'Επιλέξτε επιχείρηση (demo)',
     orPaste: 'Ή επικολλήστε token ιδιοκτήτη', tokenLabel: 'Token ιδιοκτήτη', signIn: 'Σύνδεση', badToken: 'Το token δεν έγινε δεκτό.',
     sessionEnded: 'Η συνεδρία έληξε. Συνδεθείτε ξανά.', genericError: 'Κάτι πήγε στραβά. Δοκιμάστε ξανά.',
     paid: 'πληρωμένα', ready: 'έτοιμα', needsYou: 'θέλουν εσάς', scamBlocked: 'απάτες μπλοκαρισμένες', lost: 'χαμένα',
     'state.ready': 'Έτοιμο', 'state.needs_you': 'Θέλει εσάς', 'state.blocked': 'Μπλοκαρισμένο', 'state.paid': 'Πληρώθηκε',
     'state.in_progress': 'Στην τράπεζα', 'state.rejected': 'Απορρίφθηκε', 'state.failed': 'Δεν πληρώθηκε', 'state.reconcile': 'Θέλει έλεγχο',
-    readyLine: 'Οι έλεγχοι του Entoli πέρασαν. Τίποτα δεν πληρώνεται μέχρι να εγκρίνετε στην Τράπεζα Κύπρου.',
-    inProgressLine: 'Αναμονή για την έγκρισή σας στην Τράπεζα Κύπρου.',
-    rejectedLine: 'Απορρίψατε αυτή την πληρωμή.', failedLine: 'Η πληρωμή δεν ολοκληρώθηκε. Δεν πληρώθηκε τίποτα.',
+    payments: 'Πληρωμές', homeNote: 'Τίποτα δεν πληρώνεται μέχρι να εγκρίνετε στην Τράπεζα Κύπρου.', bankRef: 'Αναφορά τράπεζας',
+    inProgressLine: 'Αναμονή για την έγκρισή σας στην Τράπεζα Κύπρου',
+    rejectedLine: 'Απορρίψατε αυτή την πληρωμή', failedLine: 'Η πληρωμή δεν ολοκληρώθηκε. Δεν πληρώθηκε τίποτα.',
     reconcileLine: 'Η τράπεζα δεν επιβεβαίωσε την πληρωμή. Μην πληρώσετε ξανά πριν ελεγχθεί.',
-    paidLine: (ref) => 'Πληρώθηκε. Αναφορά τράπεζας ' + ref + '.',
     approveBank: 'Έγκριση στην Τράπεζα Κύπρου', continueBank: 'Συνέχεια στην Τράπεζα Κύπρου', approve: 'Έγκριση', reject: 'Απόρριψη',
     reportScam: 'Αναφορά ως απάτη', confirmReport: 'Να αναφερθεί αυτός ο λογαριασμός ως απάτη; Θα ειδοποιηθούν οι άλλες επιχειρήσεις.',
-    hiddenTitle: 'Βρέθηκε κρυφό κείμενο στο τιμολόγιο. Γράφτηκε για να ξεγελάσει ένα AI:', more: (n) => n + ' ακόμη λόγος(οι)',
+    hiddenTitle: 'Κρυμμένο στο τιμολόγιο, γραμμένο για να ξεγελάσει ένα AI', more: (n) => n + ' ακόμη λόγος(οι)',
     noPayments: 'Δεν υπάρχουν πληρωμές ακόμη. Όταν το AI σας προτείνει μία, θα εμφανιστεί εδώ.', useLocalhost: 'Ανοίξτε την εφαρμογή στο http://localhost:8000 ώστε η τράπεζα να σας επιστρέψει εδώ.',
     paidToast: (ref) => 'Η πληρωμή ολοκληρώθηκε. Αναφορά τράπεζας ' + ref, bankReturn: 'Επιστροφή από την τράπεζα. Έλεγχος αποτελέσματος…',
     addInvoice: 'Προσθήκη τιμολογίου', uploadPdf: 'Ανεβάστε το PDF του τιμολογίου', readingPdf: 'Ανάγνωση του PDF…', fillIn: 'Ελέγξτε τα στοιχεία. Το Entoli συμπλήρωσε ό,τι μπόρεσε να διαβάσει.',
     supplier: 'Προμηθευτής', newSupplier: '— Νέος προμηθευτής —', supplierName: 'Όνομα προμηθευτή', invoiceNo: 'Αριθμός τιμολογίου',
     bankId: 'Τράπεζα (BIC)', accountId: 'Λογαριασμός στο τιμολόγιο', amount: 'Ποσό (EUR)', save: 'Αποθήκευση', cancel: 'Άκυρο', edit: 'Επεξεργασία',
-    viewPdf: 'Προβολή PDF', hasHidden: 'κρυφό κείμενο', pdfHidden: 'Αυτό το PDF περιέχει κρυφό κείμενο που γράφτηκε για να ξεγελάσει ένα AI. Θα μπλοκαριστεί αν το AI σας προσπαθήσει να το πληρώσει.',
+    viewPdf: 'Προβολή PDF', hasHidden: 'Κρυφό κείμενο', pdfHidden: 'Αυτό το PDF περιέχει κρυφό κείμενο που γράφτηκε για να ξεγελάσει ένα AI. Θα μπλοκαριστεί αν το AI σας προσπαθήσει να το πληρώσει.',
     savedAccount: (a) => 'Αποθηκευμένος λογαριασμός προμηθευτή: ' + a, differs: (a) => 'Διαφέρει από τον αποθηκευμένο λογαριασμό ' + a + '!',
-    noInvoices: 'Δεν υπάρχουν τιμολόγια ακόμη.', status_unpaid: 'απλήρωτο', status_proposed: 'προτάθηκε', status_paid: 'πληρωμένο', status_blocked: 'μπλοκαρισμένο',
+    noInvoices: 'Δεν υπάρχουν τιμολόγια ακόμη.', status_unpaid: 'Απλήρωτο', status_proposed: 'Προτάθηκε', status_paid: 'Πληρωμένο', status_blocked: 'Μπλοκαρισμένο',
     trusted: 'Έμπιστοι προμηθευτές', trustedHelp: 'Το Entoli ελέγχει κάθε τιμολόγιο με αυτή τη λίστα. Μόνο εσείς αλλάζετε τον τραπεζικό λογαριασμό ενός προμηθευτή, ποτέ ένα τιμολόγιο ή ένα AI.',
-    addSupplier: 'Προσθήκη προμηθευτή', usual: 'Συνήθες τιμολόγιο (EUR)', usually: (v) => 'συνήθως περίπου ' + v,
+    addSupplier: 'Προσθήκη προμηθευτή', usual: 'Συνήθες τιμολόγιο (EUR)', usuallyShort: 'συνήθες τιμολόγιο',
     confirmAccountChange: 'Αλλάζετε τον τραπεζικό λογαριασμό του προμηθευτή. Κάντε το μόνο αν σας το είπε ο ίδιος ο προμηθευτής. Συνέχεια;',
     aiHelp: 'Συνδέστε έναν βοηθό AI (π.χ. Claude Desktop). Μπορεί να διαβάζει τιμολόγια και να προτείνει πληρωμές. Δεν μπορεί ποτέ να πληρώσει.',
     connectionName: 'Όνομα αυτού του AI', limit: 'Όριο ανά πληρωμή (EUR, προαιρετικό)', createConnection: 'Δημιουργία σύνδεσης',
@@ -154,6 +152,7 @@ function signOut() {
 function chrome() {
   const top = document.getElementById('top');
   top.hidden = !session.token;
+  document.body.classList.toggle('shell', !!session.token);
   document.getElementById('who').textContent = session.name;
   document.getElementById('signout').textContent = t('signOut');
   document.getElementById('lang').textContent = lang === 'en' ? 'Ελληνικά' : 'English';
@@ -180,6 +179,11 @@ document.getElementById('lang').addEventListener('click', () => {
   render();
 });
 window.addEventListener('hashchange', render);
+
+// ---------------------------------------------------------------- rows
+const stateTag = (key, label) => h('span', { class: 'state' }, h('span', { class: 'dot ' + key }), label);
+const who = (title, sub) => h('div', { class: 'c-who' }, h('span', { class: 'title' }, title), h('span', { class: 'sub mono' }, sub));
+const receipt = (label, value) => h('div', { class: 'receipt' }, h('span', {}, label), h('span', { class: 'mono' }, value));
 
 // ---------------------------------------------------------------- sign in
 async function renderSignIn() {
@@ -219,11 +223,6 @@ async function renderSignIn() {
 function paymentCard(p, refresh) {
   const r = p.review;
   const reasons = p.reasons || [];
-  const lines = {
-    ready: t('readyLine'), in_progress: t('inProgressLine'), rejected: t('rejectedLine'), failed: t('failedLine'),
-    reconcile: t('reconcileLine'), paid: t('paidLine', p.bank_reference || ''),
-  };
-  const headline = ['blocked', 'needs_you'].includes(p.state) && reasons.length ? reasons[0].message : lines[p.state];
   const act = (fn) => async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -246,16 +245,24 @@ function paymentCard(p, refresh) {
     h('button', { class: 'primary', onclick: decide('approve') }, t('approve')),
     h('button', { onclick: decide('reject') }, t('reject')));
   if (['needs_you', 'blocked'].includes(p.state)) actions.push(h('button', { class: 'ghost small', onclick: report }, t('reportScam')));
+
+  const note = [];
+  if (['blocked', 'needs_you'].includes(p.state) && reasons.length) {
+    note.push(h('p', { class: 'reason' }, reasons[0].message));
+    if (reasons.length > 1) note.push(h('ul', { class: 'more' }, reasons.slice(1).map((x) => h('li', {}, x.message))));
+  } else if (p.state === 'paid') {
+    note.push(receipt(t('bankRef'), p.bank_reference || ''));
+  } else {
+    const line = { in_progress: t('inProgressLine'), rejected: t('rejectedLine'), failed: t('failedLine'), reconcile: t('reconcileLine') }[p.state];
+    if (line) note.push(h('p', { class: 'reason' }, line));
+  }
+  if (r.hidden_text) note.push(h('div', { class: 'hidden-box' }, h('strong', {}, t('hiddenTitle')), h('span', { class: 'quote' }, '“', r.hidden_text, '”')));
   return h('article', { class: 'card ' + p.state },
-    h('div', { class: 'row' },
-      h('span', { class: 'title' }, r.supplier_name, ' · ', r.invoice_no),
-      h('span', { class: 'amount' }, eur(r.amount_minor))),
-    h('div', { class: 'row small muted' }, h('span', {}, r.masked_recipient), h('span', { class: 'badge ' + p.state }, t('state.' + p.state))),
-    h('p', { class: 'reason' }, headline),
-    reasons.length > 1 && ['blocked', 'needs_you'].includes(p.state)
-      ? h('ul', { class: 'more' }, reasons.slice(1).map((x) => h('li', {}, x.message))) : null,
-    r.hidden_text ? h('div', { class: 'hidden-box' }, h('strong', {}, t('hiddenTitle')), '“', r.hidden_text, '”') : null,
-    actions.length ? h('div', { class: 'actions' }, actions) : null);
+    who(r.supplier_name, r.invoice_no + ' · ' + r.masked_recipient),
+    h('div', { class: 'c-amount' }, eur(r.amount_minor)),
+    h('div', { class: 'c-state' }, stateTag(p.state, t('state.' + p.state))),
+    h('div', { class: 'c-actions' }, actions),
+    note.length ? h('div', { class: 'c-note' }, note) : null);
 }
 
 async function renderHome(query) {
@@ -275,9 +282,9 @@ async function renderHome(query) {
     last = signature;
     const s = data.summary;
     const parts = [[s.paid, t('paid')], [s.ready, t('ready')], [s.needs_you, t('needsYou')], [s.blocked, t('scamBlocked')], [eur(s.lost_minor), t('lost')]];
-    const line = h('div', { class: 'status' });
-    parts.forEach(([n, label], i) => { if (i) line.append(h('span', { class: 'sep' }, '·')); line.append(h('span', {}, n + ' ' + label)); });
-    holder.replaceChildren(line, ...(data.payments.length ? data.payments.map((p) => paymentCard(p, draw)) : [h('div', { class: 'empty' }, t('noPayments'))]));
+    const stats = h('div', { class: 'status stats' }, parts.map(([n, label]) => h('span', { class: 'stat' }, h('span', { class: 'fig' }, n), ' ', h('span', { class: 'lab' }, label))));
+    holder.replaceChildren(h('h1', {}, t('payments')), stats, h('p', { class: 'statnote' }, t('homeNote')),
+      data.payments.length ? h('div', { class: 'ledger' }, data.payments.map((p) => paymentCard(p, draw))) : h('div', { class: 'empty' }, t('noPayments')));
   };
   await draw();
   pollTimer = setInterval(() => { if (!document.hidden) draw().catch(() => {}); }, 2000);
@@ -352,24 +359,23 @@ async function renderInvoices() {
     } catch (error) { slot.replaceChildren(h('div', { class: 'notice bad' }, error.message)); }
   });
   const items = invoices.map((i) => {
-    const row = h('div', { class: 'list-item' });
-    const show = () => row.replaceChildren(
-      h('div', { class: 'row' }, h('span', { class: 'title' }, i.supplier_name, ' · ', i.invoice_no), h('span', { class: 'amount' }, eur(i.amount_minor))),
-      h('div', { class: 'row small muted' }, h('span', {}, mask(i.account_id)),
-        h('span', {}, h('span', { class: 'badge ' + (i.status === 'paid' ? 'paid' : i.status === 'blocked' ? 'blocked' : '') }, t('status_' + i.status)),
-          i.has_hidden_text ? [' ', h('span', { class: 'badge blocked' }, t('hasHidden'))] : null)),
-      h('div', { class: 'actions' },
-        i.has_pdf ? h('button', { class: 'small', onclick: () => openPdf(i.invoice_id).catch((e) => toast(e.message)) }, t('viewPdf')) : null,
-        i.status === 'unpaid' ? h('button', { class: 'small', onclick: async () => {
+    const row = h('article', { class: 'card' });
+    row.replaceChildren(
+      who(i.supplier_name, i.invoice_no + ' · ' + mask(i.account_id)),
+      h('div', { class: 'c-amount' }, eur(i.amount_minor)),
+      h('div', { class: 'c-state' }, stateTag(i.status === 'paid' ? 'paid' : i.status === 'blocked' ? 'blocked' : i.status, t('status_' + i.status)),
+        i.has_hidden_text ? stateTag('blocked', t('hasHidden')) : null),
+      h('div', { class: 'c-actions' },
+        i.has_pdf ? h('button', { class: 'ghost small', onclick: () => openPdf(i.invoice_id).catch((e) => toast(e.message)) }, t('viewPdf')) : null,
+        i.status === 'unpaid' ? h('button', { class: 'ghost small', onclick: async () => {
           const full = await api('/v1/invoices/' + i.invoice_id);
           row.replaceChildren(invoiceForm({ suppliers, values: full, invoiceId: i.invoice_id, hiddenText: '', onDone: reload }));
         } }, t('edit')) : null));
-    show();
     return row;
   });
   view.replaceChildren(h('h1', {}, t('invoices')),
     h('form', {}, h('label', { for: 'pdf' }, t('uploadPdf')), fileInput, slot),
-    h('div', {}, items.length ? items : h('div', { class: 'empty' }, t('noInvoices'))));
+    items.length ? h('div', { class: 'ledger' }, items) : h('div', { class: 'empty' }, t('noInvoices')));
 }
 
 // ---------------------------------------------------------------- suppliers
@@ -402,14 +408,15 @@ async function renderSuppliers() {
   const { suppliers } = await api('/v1/suppliers');
   const reload = () => render();
   const items = suppliers.map((s) => {
-    const row = h('div', { class: 'list-item' });
-    row.append(
-      h('div', { class: 'row' }, h('span', { class: 'title' }, s.name), h('span', { class: 'muted small' }, s.avg_amount_minor ? t('usually', eur(s.avg_amount_minor)) : '')),
-      h('div', { class: 'row small muted' }, h('span', {}, s.bank_id, ' · ', s.masked_account),
-        h('button', { class: 'small', onclick: () => row.replaceChildren(supplierForm(s, reload)) }, t('edit'))));
+    const row = h('article', { class: 'card' });
+    row.replaceChildren(
+      who(s.name, s.bank_id + ' · ' + s.masked_account),
+      h('div', { class: 'c-amount' }, s.avg_amount_minor ? eur(s.avg_amount_minor) : ''),
+      h('div', { class: 'c-state' }, s.avg_amount_minor ? h('span', { class: 'state' }, t('usuallyShort')) : null),
+      h('div', { class: 'c-actions' }, h('button', { class: 'ghost small', onclick: () => row.replaceChildren(supplierForm(s, reload)) }, t('edit'))));
     return row;
   });
-  view.replaceChildren(h('h1', {}, t('trusted')), h('p', { class: 'muted' }, t('trustedHelp')), h('div', {}, items),
+  view.replaceChildren(h('h1', {}, t('trusted')), h('p', { class: 'muted' }, t('trustedHelp')), (items.length ? h('div', { class: 'ledger' }, items) : null),
     h('h2', {}, t('addSupplier')), supplierForm(null, reload));
 }
 
@@ -454,24 +461,24 @@ async function renderAi() {
   const agentRows = async () => {
     const fresh = (await api('/v1/agents')).agents;
     if (!fresh.length) return [h('div', { class: 'empty' }, t('noAgents'))];
-    return fresh.map((a) => h('div', { class: 'list-item' },
-      h('div', { class: 'row' }, h('span', { class: 'title' }, a.name),
-        h('span', { class: 'badge ' + (a.active ? 'ready' : 'blocked') }, a.active ? t('active') : t('revoked'))),
-      h('div', { class: 'row small muted' }, h('span', {}, a.max_payment_minor ? eur(a.max_payment_minor) : t('noLimit')), h('span', {}, when(a.created_at))),
-      a.active ? h('div', { class: 'actions' },
-        h('button', { class: 'small', onclick: async () => {
+    return [h('div', { class: 'ledger' }, fresh.map((a) => h('article', { class: 'card' },
+      who(a.name, when(a.created_at)),
+      h('div', { class: 'c-amount' }, a.max_payment_minor ? eur(a.max_payment_minor) : ''),
+      h('div', { class: 'c-state' }, stateTag(a.active ? 'ready' : 'blocked', a.active ? t('active') : t('revoked')), a.max_payment_minor ? null : h('span', { class: 'sub mono' }, t('noLimit'))),
+      h('div', { class: 'c-actions' }, a.active ? [
+        h('button', { class: 'ghost small', onclick: async () => {
           const answer = prompt(t('limitPrompt'), a.max_payment_minor ? (a.max_payment_minor / 100).toFixed(2) : '');
           if (answer === null) return;
           const cents = answer.trim() ? parseEuros(answer) : null;
           try { await api('/v1/agents/' + a.agent_id, { method: 'PATCH', json: { max_payment_minor: cents } }); render(); } catch (e) { toast(e.message); }
         } }, t('changeLimit')),
-        h('button', { class: 'small danger', onclick: async () => {
+        h('button', { class: 'ghost small danger', onclick: async () => {
           if (!confirm(t('confirmRevoke'))) return;
           try { await api(`/v1/agents/${a.agent_id}/revoke`, { method: 'POST' }); render(); } catch (e) { toast(e.message); }
-        } }, t('revoke'))) : null));
+        } }, t('revoke'))] : null))))];
   };
   const list = h('div', {}, ...(await agentRows()));
-  view.replaceChildren(h('h1', {}, t('ai')), h('p', { class: 'muted' }, t('aiHelp')), form, created, h('h2', {}, t('ai')), list);
+  view.replaceChildren(h('h1', {}, t('ai')), h('p', { class: 'muted' }, t('aiHelp')), form, created, h('h2', {}, t('connections')), list);
 }
 
 // ---------------------------------------------------------------- activity
