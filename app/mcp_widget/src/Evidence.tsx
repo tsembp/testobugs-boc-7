@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Finding, FindingKind, Review } from "./types";
 import { payload, useHost } from "./ui";
 
@@ -15,6 +15,9 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
   const [images, setImages] = useState<Record<number, string>>({});
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(0);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [pageWidth, setPageWidth] = useState(0);
+  const [ratio, setRatio] = useState(1.414);  // page height over width, from the image itself
   const [mode, setMode] = useState<"annotated" | "original">("annotated");
   const [pdfError, setPdfError] = useState<string | null>(null);
 
@@ -47,8 +50,17 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
     return () => { live = false; };
   }, [review, page, images, app, invoiceId]);
 
+  // The page is drawn at whatever width the chat gives it. Measuring it lets the revealed text match the size it has on the page.
+  useEffect(() => {
+    const element = pageRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setPageWidth(element.clientWidth));
+    observer.observe(element);
+    setPageWidth(element.clientWidth);
+    return () => observer.disconnect();
+  }, [images[page], open]);
+
   const findings = review?.findings ?? [];
-  const current: Finding | undefined = findings[selected];
   const onPage = useMemo(
     () => findings.map((finding, index) => ({ finding, index })).filter(({ finding }) => finding.box && finding.page === page),
     [findings, page],
@@ -105,12 +117,19 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
               ))}
             </div>
           )}
-          {showMarks && current?.text && (current.kind === "hidden" || current.kind === "instruction") && (
-            <p className="finding-note"><b>{KIND_LABEL[current.kind]}{current.page ? `, page ${current.page}` : ""}</b><span>“{current.text}”</span></p>
-          )}
           {review.page_count > 0 ? (
-            <div className="page">
-              {images[page] ? <img src={images[page]} alt={`Invoice page ${page}`} /> : <div className="skeleton" style={{ height: 360 }} />}
+            <div className="page" ref={pageRef}>
+              {images[page] ? <img src={images[page]} alt={`Invoice page ${page}`} onLoad={(e) => setRatio(e.currentTarget.naturalHeight / e.currentTarget.naturalWidth)} /> : <div className="skeleton" style={{ height: 360 }} />}
+              {/* The hidden text is white on white. Annotated mode draws the same words back where they sit, in red. */}
+              {showMarks && pageWidth > 0 && onPage.filter(({ finding }) => finding.text && (finding.kind === "hidden" || finding.kind === "instruction")).map(({ finding, index }) => {
+                const lineHeight = finding.box![3] * pageWidth * ratio;  // the line's height on screen, in pixels
+                return (
+                  <span key={`text-${index}`} className="reveal" aria-hidden
+                    style={{ left: `${finding.box![0] * 100}%`, top: `${finding.box![1] * 100}%`, height: lineHeight, fontSize: lineHeight * 0.86 }}>
+                    {finding.text}
+                  </span>
+                );
+              })}
               {showMarks && onPage.map(({ finding, index }) => (
                 <span key={index} className={`mark m-${finding.kind} k-${finding.kind} ${index === selected ? "on" : ""}`} aria-hidden
                   style={{ left: `${finding.box![0] * 100}%`, top: `${finding.box![1] * 100}%`, width: `${finding.box![2] * 100}%`, height: `${finding.box![3] * 100}%` }} />

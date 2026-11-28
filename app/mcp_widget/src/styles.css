@@ -221,3 +221,8 @@ button { font: inherit; cursor: pointer; }
 .finding-note b { display: block; color: var(--color-bad); font-size: 12.5px; }
 .finding-note span { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
 .hidden-box .why { display: block; margin-top: 6px; color: var(--color-ink3); font-size: 12.5px; }
+
+/* annotated view: the hidden words, drawn back in red at their place on the page, with a plain dashed outline */
+.reveal { position: absolute; display: flex; align-items: center; white-space: nowrap; pointer-events: none; color: #d62d20; font: 700 12px/1 Helvetica, Arial, sans-serif; }
+.mark.m-hidden, .mark.m-instruction { background: transparent; }
+.page { width: min(100%, 640px); }

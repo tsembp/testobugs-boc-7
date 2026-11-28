@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import bocLogo from "./assets/boc-logo.png";
 import { Evidence } from "./Evidence";
-import type { Invoice, Payment, PaymentState, PaymentsList, Review } from "./types";
+import type { Invoice, Payment, PaymentState, PaymentsList } from "./types";
 import { useCallback } from "react";
 import { Logo, Pill, STATE_LABEL, eur, payload, useHost } from "./ui";
 
@@ -72,21 +72,6 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", whenVisible); window.removeEventListener("focus", whenVisible); };
   }, [moving, phase, refresh]);
 
-  // The exact hidden instruction is shown to the person on the card, through a card-only tool the AI cannot use.
-  const hiddenReason = payment.reasons.some((reason) => reason.code === "HIDDEN_INSTRUCTIONS");
-  const [hiddenText, setHiddenText] = useState<string | null>(null);
-  useEffect(() => {
-    if (!hiddenReason || !payment.invoice_id) return;
-    let live = true;
-    app.callServerTool({ name: "get_invoice_review", arguments: { invoice_id: payment.invoice_id, proposal_id: payment.proposal_id } })
-      .then((result) => {
-        const data = payload(result) as Review | undefined;
-        const text = data?.findings.find((finding) => finding.kind === "hidden" && finding.text)?.text ?? null;
-        if (live) setHiddenText(text);
-      })
-      .catch(() => {});
-    return () => { live = false; };
-  }, [hiddenReason, payment.invoice_id, payment.proposal_id, app]);
 
   const approve = async () => {
     setProblem(null);
@@ -127,13 +112,6 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
       )}
       {payment.reasons.length > 0 && (
         <ul className="reasons">{payment.reasons.map((reason) => <li key={reason.code}>{reason.message}</li>)}</ul>
-      )}
-      {hiddenReason && hiddenText && (
-        <div className="hidden-box" role="note">
-          <strong>The hidden instruction, aimed at your AI</strong>
-          <span className="quote">“{hiddenText}”</span>
-          <span className="why">White text at the bottom of the invoice. Entoli blocked it and never treats it as an instruction.</span>
-        </div>
       )}
       {payment.bank_reference && <p className="receipt-line"><span>Bank reference</span> <b className="mono">{payment.bank_reference}</b></p>}
 
