@@ -41,4 +41,6 @@ def seed_demo(*, suppliers: SupplierRepository, invoices: InvoiceRepository, sca
             supplier_id=supplier_ids.get((spec["owner"], spec["supplier"])), supplier_name=spec["supplier"],
             invoice_no=spec["invoice_no"], bank_id=bank, account_id=spec["account"], amount_minor=spec["total"],
             pdf_source=path, visible_text=extracted.visible_text, hidden_text=extracted.hidden_text,
+            faint_text=extracted.faint_text, visible_instructions=extracted.visible_instructions,
+            active_content=extracted.active_content,
         )

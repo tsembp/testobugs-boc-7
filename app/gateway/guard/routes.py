@@ -63,6 +63,16 @@ def decide(proposal_id: str, body: Decision, request: Request, actor: Annotated[
     return _guard(request).decide(actor.owner_id, proposal_id, body.action)
 
 
+@router.post("/v1/payments/{proposal_id}/accept-account-change")
+def accept_account_change(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_owner)]) -> dict:
+    return _guard(request).accept_account_change(actor.owner_id, proposal_id)
+
+
+@router.post("/v1/payments/{proposal_id}/withdraw-report")
+def withdraw_report(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_owner)]) -> dict:
+    return _guard(request).withdraw_report(actor.owner_id, proposal_id)
+
+
 @router.post("/v1/payments/{proposal_id}/report-scam")
 def report_scam(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_owner)]) -> dict:
     return _guard(request).report_scam(actor.owner_id, proposal_id)

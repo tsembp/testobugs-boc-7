@@ -19,7 +19,8 @@ from gateway.invoices.repository import InvoiceRepository
 from gateway.suppliers import SupplierRepository, name_key
 
 APPROVAL_LIFETIME_SECONDS = 600
-AUTO_REPORT_CODES = ("BANK_ACCOUNT_CHANGED", "HIDDEN_INSTRUCTIONS")
+# A changed account can be a real supplier moving banks, so it is never reported automatically.
+AUTO_REPORT_CODES = ("HIDDEN_INSTRUCTIONS",)
 ACTIVE_ATTEMPTS = ("INITIATING", "AWAITING_BANK_APPROVAL", "EXECUTING", "COMPLETED", "NEEDS_RECONCILIATION")
 
 
@@ -33,7 +34,7 @@ class InvoiceNotFound(Exception):
 
 def payment_state(row: dict, payment_status: str) -> str:
     """One word for the owner screen: blocked, paid, in_progress, failed, reconcile, rejected, needs_you, ready."""
-    if row["decision"] == "BLOCK":
+    if row["decision"] == "BLOCK" and row["owner_decision"] != "resolved":
         return "blocked"
     if payment_status == "COMPLETED":
         return "paid"
@@ -45,6 +46,8 @@ def payment_state(row: dict, payment_status: str) -> str:
         return "failed"
     if row["owner_decision"] == "rejected":
         return "rejected"
+    if row["owner_decision"] == "resolved":
+        return "resolved"
     if row["decision"] == "HOLD" and row["owner_decision"] != "approved":
         return "needs_you"
     return "ready"
@@ -60,6 +63,13 @@ class InvoiceGuard:
         self.identity = identity
         self.activity = activity
         self.attempts = attempts
+
+    @staticmethod
+    def _text_facts(invoice: dict) -> dict:
+        flags = json.loads(invoice.get("flags") or "{}")
+        return {"faint_text": invoice.get("faint_text") or "",
+                "visible_instructions": tuple(flags.get("visible_instructions") or ()),
+                "active_content": bool(flags.get("active_content"))}
 
     # -- classification context ------------------------------------------------------------
     def _supplier_key(self, owner_id: str, supplier: dict | None, name: str) -> str:
@@ -109,7 +119,7 @@ class InvoiceGuard:
             if existing:
                 if existing["request_data"] != request_data:
                     raise IdempotencyConflict
-                return self.view(dict(existing)), False
+                return self.view(dict(existing), for_agent=True), False
             invoice = self.invoices.get(owner_id, invoice_id)
             if invoice is None:
                 raise InvoiceNotFound
@@ -117,7 +127,7 @@ class InvoiceGuard:
                 supplier_name=invoice["supplier_name"], invoice_no=invoice["invoice_no"], bank_id=invoice["bank_id"],
                 account_id=invoice["account_id"], amount_minor=invoice["amount_minor"], currency=invoice["currency"],
                 hidden_text=invoice["hidden_text"], proposed_account_id=recipient_account_id,
-                proposed_amount_minor=amount_minor,
+                proposed_amount_minor=amount_minor, **self._text_facts(invoice),
             )
             decision, reasons, key = self._classify(db, owner_id, agent_id, facts, invoice["supplier_id"], "")
             proposal_id = uuid4().hex
@@ -150,7 +160,7 @@ class InvoiceGuard:
             if decision == "BLOCK" and any(r["code"] == code for r in reasons):
                 self._report(owner_id, row["bank_id"], row["account_id"], code, proposal_id, automatic=True)
                 break
-        return self.view(row), True
+        return self.view(row, for_agent=True), True
 
     def _report(self, owner_id: str, bank_id: str, account_id: str, reason: str, proposal_id: str | None,
                 *, automatic: bool) -> None:
@@ -163,9 +173,12 @@ class InvoiceGuard:
             )
 
     # -- reading ----------------------------------------------------------------------
-    def view(self, row: dict) -> dict:
+    def view(self, row: dict, *, for_agent: bool = False) -> dict:
+        """The owner sees the evidence. The AI gets reasons only: the text itself may be an attack aimed at it."""
         status = self.attempts.status_for(row["proposal_id"])
         reasons = json.loads(row["reasons"])
+        if for_agent:
+            reasons = [{k: v for k, v in r.items() if k not in ("hidden_text", "evidence")} for r in reasons]
         out = {
             "proposal_id": row["proposal_id"], "kind": "invoice", "invoice_id": row["invoice_id"],
             "decision": row["decision"], "state": payment_state(row, status["payment_status"]),
@@ -175,7 +188,7 @@ class InvoiceGuard:
                 "supplier_name": row["supplier_name"], "invoice_no": row["invoice_no"],
                 "amount_minor": row["amount_minor"], "currency": row["currency"],
                 "masked_recipient": mask(row["account_id"]),
-                "hidden_text": next((r["hidden_text"] for r in reasons if r["code"] == "HIDDEN_INSTRUCTIONS"), None),
+                "hidden_text": next((r["hidden_text"] for r in reasons if r.get("hidden_text")), None),
             },
             "created_at": row["created_at"],
         }
@@ -194,7 +207,7 @@ class InvoiceGuard:
 
     def get_for_actor(self, owner_id: str, proposal_id: str, agent_id: str | None) -> dict | None:
         row = self._row(owner_id, proposal_id, agent_id)
-        return self.view(row) if row else None
+        return self.view(row, for_agent=agent_id is not None) if row else None
 
     def list_for(self, owner_id: str, agent_id: str | None) -> dict:
         with session(self.db_path) as db:
@@ -203,7 +216,7 @@ class InvoiceGuard:
                 " ORDER BY created_at DESC, rowid DESC",
                 (owner_id, agent_id, agent_id),
             ).fetchall()
-        payments = [self.view(dict(row)) for row in rows]
+        payments = [self.view(dict(row), for_agent=agent_id is not None) for row in rows]
         count = lambda state: sum(1 for p in payments if p["state"] == state)  # noqa: E731
         lost = 0
         for row in rows:  # money paid to an account that other businesses have confirmed as a scam
@@ -259,6 +272,50 @@ class InvoiceGuard:
         self.invoices.set_status(owner_id, row["invoice_id"], "blocked")
         return self.view(self._row(owner_id, proposal_id))
 
+    def accept_account_change(self, owner_id: str, proposal_id: str) -> dict:
+        """The owner confirms the supplier really moved banks: update the supplier, then the AI proposes again."""
+        row = self._row(owner_id, proposal_id)
+        if row is None:
+            raise HTTPException(404, "Payment not found.")
+        codes = {r["code"] for r in json.loads(row["reasons"])}
+        if row["decision"] != "BLOCK" or "BANK_ACCOUNT_CHANGED" not in codes:
+            raise HTTPException(409, "This payment was not blocked for a changed bank account.")
+        if "HIDDEN_INSTRUCTIONS" in codes:
+            raise HTTPException(409, "This invoice also contains hidden instructions. It looks like an attack, not a bank change.")
+        if self.attempts.status_for(proposal_id)["payment_status"] != "NOT_STARTED":
+            raise HTTPException(409, "The bank payment has already started.")
+        if self.scam.status(owner_id, row["bank_id"], row["account_id"]).businesses:
+            raise HTTPException(409, "This account has scam reports. Withdraw your own report or check with the supplier first.")
+        invoice = self.invoices.get(owner_id, row["invoice_id"])
+        supplier = self.suppliers.match(owner_id, invoice["supplier_id"] if invoice else None, row["supplier_name"])
+        if supplier is None:
+            raise HTTPException(409, "There is no saved supplier to update.")
+        self.suppliers.update(owner_id, supplier["supplier_id"], name=supplier["name"], bank_id=row["bank_id"],
+                              account_id=row["account_id"], avg_amount_minor=supplier["avg_amount_minor"])
+        with session(self.db_path) as db:
+            db.execute("UPDATE invoice_payments SET owner_decision = 'resolved' WHERE proposal_id = ?", (proposal_id,))
+        self.invoices.set_status(owner_id, row["invoice_id"], "unpaid")
+        self.activity.add(
+            owner_id, "supplier_account_changed",
+            f"You confirmed that {supplier['name']} moved to account {mask(row['account_id'])} "
+            f"(was {supplier['masked_account']}). Ask your AI to propose the payment again.", proposal_id,
+        )
+        return self.view(self._row(owner_id, proposal_id))
+
+    def withdraw_report(self, owner_id: str, proposal_id: str) -> dict:
+        """Take back this business's own scam report for the payment's account."""
+        row = self._row(owner_id, proposal_id)
+        if row is None:
+            raise HTTPException(404, "Payment not found.")
+        if not self.scam.withdraw(owner_id, row["bank_id"], row["account_id"]):
+            raise HTTPException(409, "You have no report on this account.")
+        invoice = self.invoices.get(owner_id, row["invoice_id"])
+        if invoice and invoice["status"] == "blocked":
+            self.invoices.set_status(owner_id, row["invoice_id"], "unpaid")
+        self.activity.add(owner_id, "report_withdrawn",
+                          f"You withdrew your scam report on account {mask(row['account_id'])}.", proposal_id)
+        return self.view(self._row(owner_id, proposal_id))
+
     # -- bank handoff -----------------------------------------------------------------
     def approvable(self, proposal_id: str, owner_id: str) -> Approvable | None:
         """Gate for start-approval. Re-runs every check; only CLEAR or owner-approved HOLD may reach the bank."""
@@ -285,7 +342,7 @@ class InvoiceGuard:
             supplier_name=row["supplier_name"], invoice_no=row["invoice_no"], bank_id=row["bank_id"],
             account_id=row["account_id"], amount_minor=row["amount_minor"], currency=row["currency"],
             hidden_text=row["hidden_text"], proposed_account_id=request["recipient_account_id"],
-            proposed_amount_minor=request["amount_minor"],
+            proposed_amount_minor=request["amount_minor"], **(self._text_facts(invoice) if invoice else {}),
         )
         with session(self.db_path) as db:
             decision, reasons, _ = self._classify(

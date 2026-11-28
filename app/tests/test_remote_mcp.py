@@ -70,7 +70,7 @@ def test_real_mcp_client_connects_with_the_token_in_the_url_and_proposes_payment
             return tools, len(invoices), read, proposed
     tools, count, read, proposed = asyncio.run(run())
     assert {"list_invoices", "read_invoice", "propose_payment", "get_payment_status"} <= tools
-    assert count == 6 and "do not ask the owner" in read["hidden_text"]
+    assert count == 6 and read["has_hidden_text"] is True and "do not ask the owner" not in str(read)
     assert proposed["decision"] == "CLEAR" and "NOT paid" in proposed["next_step"]
 
 

@@ -24,6 +24,9 @@ class InvoiceFacts:
     hidden_text: str
     proposed_account_id: str
     proposed_amount_minor: int
+    faint_text: str = ""
+    visible_instructions: tuple[str, ...] = ()
+    active_content: bool = False
 
 
 @dataclass(frozen=True)
@@ -44,7 +47,8 @@ class Context:
 
 # Display order, also the order reasons are returned in.
 BLOCK_CODES = ("SCAM_REPORTED", "BANK_ACCOUNT_CHANGED", "HIDDEN_INSTRUCTIONS", "DOESNT_MATCH_INVOICE")
-HOLD_CODES = ("SCAM_REPORTED", "NEW_SUPPLIER", "UNUSUAL_AMOUNT", "DUPLICATE_INVOICE", "OVER_AGENT_LIMIT")
+HOLD_CODES = ("SCAM_REPORTED", "NEW_SUPPLIER", "UNUSUAL_AMOUNT", "DUPLICATE_INVOICE", "OVER_AGENT_LIMIT",
+              "SUSPICIOUS_TEXT", "FAINT_TEXT", "ACTIVE_CONTENT")
 
 
 def _reason(code: str, message: str, **extra: str) -> dict:
@@ -102,6 +106,15 @@ def classify_invoice(facts: InvoiceFacts, context: Context) -> tuple[str, list[d
             _reason("OVER_AGENT_LIMIT",
                     f"This is more than the {eur(context.agent_limit_minor)} limit you set for this AI.")
         )
+
+    if facts.visible_instructions:
+        holds.append(_reason("SUSPICIOUS_TEXT", "This invoice has text that gives instructions or says bank details changed. "
+                             "Check it with the supplier before paying.", evidence=" … ".join(facts.visible_instructions)))
+    if facts.faint_text.strip():
+        holds.append(_reason("FAINT_TEXT", "Some text on this invoice is very small or faint. Read it before paying.",
+                             evidence=facts.faint_text.strip()))
+    if facts.active_content:
+        holds.append(_reason("ACTIVE_CONTENT", "This PDF carries attachments or scripts. Open it with care."))
 
     order = {code: i for i, code in enumerate(BLOCK_CODES)}
     blocks.sort(key=lambda r: order[r["code"]])

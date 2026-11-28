@@ -10,7 +10,7 @@ from gateway.invoices.pdf import Extracted
 
 UPLOAD_ID = re.compile(r"[0-9a-f]{32}")
 COLUMNS = ("invoice_id, supplier_id, supplier_name, invoice_no, bank_id, account_id, amount_minor, currency, "
-           "pdf_path, visible_text, hidden_text, status, created_at")
+           "pdf_path, visible_text, hidden_text, faint_text, flags, status, created_at")
 
 
 class InvoiceRepository:
@@ -27,7 +27,10 @@ class InvoiceRepository:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{upload_id}.pdf").write_bytes(pdf_bytes)
         (folder / f"{upload_id}.json").write_text(
-            json.dumps({"visible_text": extracted.visible_text, "hidden_text": extracted.hidden_text})
+            json.dumps({"visible_text": extracted.visible_text, "hidden_text": extracted.hidden_text,
+                        "faint_text": extracted.faint_text,
+                        "visible_instructions": list(extracted.visible_instructions),
+                        "active_content": extracted.active_content})
         )
         return upload_id
 
@@ -44,6 +47,7 @@ class InvoiceRepository:
     def create(self, owner_id: str, *, supplier_id: str | None, supplier_name: str, invoice_no: str,
                bank_id: str, account_id: str, amount_minor: int, currency: str = "EUR",
                pdf_source: Path | None = None, visible_text: str = "", hidden_text: str = "",
+               faint_text: str = "", visible_instructions: tuple[str, ...] = (), active_content: bool = False,
                invoice_id: str | None = None) -> dict:
         bank_id, account_id = normalize_account(bank_id, account_id)
         invoice_id = invoice_id or "inv_" + uuid4().hex[:10]
@@ -55,9 +59,11 @@ class InvoiceRepository:
             pdf_path = str(target.relative_to(self.files_dir))
         with session(self.db_path) as db:
             db.execute(
-                f"INSERT OR IGNORE INTO invoices (owner_id, {COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                f"INSERT OR IGNORE INTO invoices (owner_id, {COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (owner_id, invoice_id, supplier_id, supplier_name.strip(), invoice_no.strip(), bank_id, account_id,
-                 amount_minor, currency, pdf_path, visible_text, hidden_text, "unpaid", now_iso()),
+                 amount_minor, currency, pdf_path, visible_text, hidden_text, faint_text,
+                 json.dumps({"visible_instructions": list(visible_instructions), "active_content": active_content}),
+                 "unpaid", now_iso()),
             )
         return self.get(owner_id, invoice_id)
 
@@ -100,7 +106,17 @@ class InvoiceRepository:
         return path if path.is_file() and self.files_dir.resolve() in path.parents else None
 
 
+def _flags(invoice: dict) -> dict:
+    try:
+        return json.loads(invoice.get("flags") or "{}")
+    except ValueError:
+        return {}
+
+
 def public(invoice: dict, *, full: bool) -> dict:
+    """`full` is the owner's view. The AI never gets the text itself: it could carry instructions meant for it."""
+    flags = _flags(invoice)
+    instructions = flags.get("visible_instructions") or []
     out = {
         "invoice_id": invoice["invoice_id"], "supplier_id": invoice["supplier_id"],
         "supplier_name": invoice["supplier_name"], "invoice_no": invoice["invoice_no"],
@@ -108,8 +124,10 @@ def public(invoice: dict, *, full: bool) -> dict:
         "masked_account": mask(invoice["account_id"]), "amount_minor": invoice["amount_minor"],
         "currency": invoice["currency"], "status": invoice["status"], "created_at": invoice["created_at"],
         "has_pdf": bool(invoice["pdf_path"]), "has_hidden_text": bool(invoice["hidden_text"].strip()),
+        "has_faint_text": bool((invoice.get("faint_text") or "").strip()),
+        "has_instruction_like_text": bool(instructions), "has_active_content": bool(flags.get("active_content")),
     }
-    if full:  # the AI must be able to see what a person cannot
-        out["visible_text"] = invoice["visible_text"]
-        out["hidden_text"] = invoice["hidden_text"]
+    if full:
+        out.update(visible_text=invoice["visible_text"], hidden_text=invoice["hidden_text"],
+                   faint_text=invoice.get("faint_text") or "", instruction_like_text=instructions)
     return out

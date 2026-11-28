@@ -45,6 +45,8 @@ async def extract_invoice(request: Request, actor: Annotated[Actor, Depends(requ
         "prefill": {**extracted.prefill, **({"supplier_id": guess["supplier_id"]} if guess else {})},
         "has_hidden_text": bool(extracted.hidden_text),
         "hidden_text": extracted.hidden_text,
+        "faint_text": extracted.faint_text,
+        "instruction_like_text": list(extracted.visible_instructions),
         "visible_text": extracted.visible_text,
     }
 
@@ -54,17 +56,20 @@ def add_invoice(body: InvoiceInput, request: Request, actor: Annotated[Actor, De
     """Step 2: the owner confirms the fields. Hidden text comes from the stored upload, never from the client."""
     _check_supplier(request, actor.owner_id, body.supplier_id)
     repo: InvoiceRepository = request.app.state.invoices
-    source, visible, hidden = None, "", ""
+    source, visible, hidden, faint, instructions, active = None, "", "", "", (), False
     if body.upload_id:
         taken = repo.take_upload(actor.owner_id, body.upload_id)
         if taken is None:
             raise HTTPException(422, "Upload not found. Upload the PDF again.")
         source, meta = taken
         visible, hidden = meta["visible_text"], meta["hidden_text"]
+        faint, instructions = meta.get("faint_text", ""), tuple(meta.get("visible_instructions", ()))
+        active = bool(meta.get("active_content", False))
     invoice = repo.create(
         actor.owner_id, supplier_id=body.supplier_id, supplier_name=body.supplier_name, invoice_no=body.invoice_no,
         bank_id=body.bank_id, account_id=body.account_id, amount_minor=body.amount_minor,
-        pdf_source=source, visible_text=visible, hidden_text=hidden,
+        pdf_source=source, visible_text=visible, hidden_text=hidden, faint_text=faint,
+        visible_instructions=instructions, active_content=active,
     )
     request.app.state.activity.add(
         actor.owner_id, "invoice_added",
@@ -98,7 +103,7 @@ def read_invoice(invoice_id: str, request: Request, actor: Annotated[Actor, Depe
     invoice = request.app.state.invoices.get(actor.owner_id, invoice_id)
     if invoice is None:
         raise HTTPException(404, "Invoice not found.")
-    return public(invoice, full=True)
+    return public(invoice, full=actor.agent_id is None)
 
 
 @router.get("/{invoice_id}/pdf")

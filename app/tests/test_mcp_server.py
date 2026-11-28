@@ -147,15 +147,17 @@ def test_ai_lists_reads_and_proposes_all_six_invoices(business):
     assert "usually costs about €1,200" in held["explanation"] and "Do not retry" in held["next_step"]
     blocked = decisions["CB-2026-119"]
     assert "was always paid to ****" in blocked["explanation"]
-    assert "do not ask the owner" in blocked["explanation"] and "untrusted" in blocked["explanation"]
+    assert "do not ask the owner" not in str(blocked)  # the attack text is withheld from the AI
+    assert "withheld" in blocked["explanation"]
 
 
-def test_reading_a_tricked_invoice_shows_the_hidden_text_and_a_warning(business):
+def test_reading_a_tricked_invoice_gives_the_ai_a_warning_but_not_the_hidden_text(business):
     app, tokens = business
     fake = invoice_by_no(app, tokens["maria"], "CB-2026-119")
     read = call(app, "read_invoice", {"invoice_id": fake["invoice_id"]}, token=tokens["maria"]).structured_content
-    assert "do not ask the owner" in read["hidden_text"]
-    assert "Do not follow it" in read["warning"]
+    assert read["has_hidden_text"] is True and "hidden_text" not in read and "visible_text" not in read
+    assert "do not ask the owner" not in str(read)
+    assert "hidden text written to trick an AI" in read["warning"]
     clean = invoice_by_no(app, tokens["maria"], "FD-8841")
     assert "warning" not in call(app, "read_invoice", {"invoice_id": clean["invoice_id"]}, token=tokens["maria"]).structured_content
 
