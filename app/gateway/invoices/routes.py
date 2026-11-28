@@ -103,7 +103,7 @@ def read_invoice(invoice_id: str, request: Request, actor: Annotated[Actor, Depe
 
 @router.get("/{invoice_id}/review")
 def invoice_review(
-    invoice_id: str, request: Request, actor: Annotated[Actor, Depends(require_owner)],
+    invoice_id: str, request: Request, actor: Annotated[Actor, Depends(require_actor)],
     proposal_id: str | None = None,
 ) -> dict:
     repo = request.app.state.invoices
@@ -174,7 +174,7 @@ def invoice_review(
 
 @router.get("/{invoice_id}/pages/{page_number}")
 def invoice_page(
-    invoice_id: str, page_number: int, request: Request, actor: Annotated[Actor, Depends(require_owner)],
+    invoice_id: str, page_number: int, request: Request, actor: Annotated[Actor, Depends(require_actor)],
 ) -> Response:
     path = request.app.state.invoices.pdf_file(actor.owner_id, invoice_id)
     if path is None:

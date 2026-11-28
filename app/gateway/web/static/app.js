@@ -373,7 +373,8 @@ async function renderSignIn() {
       const check = await fetch('/v1/me', { headers: { Authorization: 'Bearer ' + token } });
       if (!check.ok) throw new Error('rejected');
       session.set(token, (await check.json()).name);
-      location.hash = '#/home';
+      // A link from the AI chat opens a specific review. Keep it through sign-in.
+      if (!/^#\/(review|invoices|home)\b/.test(location.hash)) location.hash = '#/home';
       render();
     } catch (e) { session.clear(); showError(error, t('badToken')); }
   };
