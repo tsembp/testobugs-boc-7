@@ -71,6 +71,14 @@ def approval_link(proposal_id: str, request: Request, actor: Annotated[Actor, De
             "expires_in_seconds": InvoiceGuard.LINK_LIFETIME_SECONDS}
 
 
+@router.post("/v1/payments/{proposal_id}/cancel")
+def cancel(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_agent)]) -> dict:
+    """The owner tapped Cancel on a card in their AI chat. Rejecting only lowers risk, so it needs no bank login:
+    the same rejection as in the owner app, refused once the bank step has started."""
+    _guard(request).decide(actor.owner_id, proposal_id, "reject", via="chat")
+    return _guard(request).get_for_actor(actor.owner_id, proposal_id, actor.agent_id, whole_owner=True)
+
+
 @router.post("/v1/payments/{proposal_id}/accept-account-change")
 def accept_account_change(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_owner)]) -> dict:
     return _guard(request).accept_account_change(actor.owner_id, proposal_id)

@@ -8,7 +8,7 @@ const FINAL: PaymentState[] = ["paid", "failed", "rejected", "reconcile"];
 
 const HEADLINE: Record<PaymentState, string> = {
   needs_you: "Needs your review", ready: "Ready to approve", blocked: "Blocked", paid: "Paid",
-  in_progress: "Waiting for the bank", rejected: "Rejected", failed: "Not paid", reconcile: "Check with the bank",
+  in_progress: "Waiting for the bank", rejected: "Cancelled", failed: "Not paid", reconcile: "Check with the bank",
 };
 
 const EDGE: Partial<Record<PaymentState, string>> = {
@@ -36,8 +36,10 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
   const app = useHost();
   const [payment, setPayment] = useState(first);
   const [checked, setChecked] = useState(false);
-  const [phase, setPhase] = useState<"idle" | "opened" | "cancelled">("idle");
+  const [phase, setPhase] = useState<"idle" | "opened">("idle");
   const [problem, setProblem] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
   const state = stateOf(payment);
   const review = payment.review;
   // A held invoice can be released by its owner. A held purchase cannot: the agent has to bring a corrected quote.
@@ -74,10 +76,19 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
     await app.openLink({ url });
     setPhase("opened");
   };
+  // Cancelling rejects the proposal in Entoli, as in the owner app. It only lowers risk, so it needs no bank login.
   const cancel = async () => {
-    setPhase("cancelled");
-    const what = review ? `${payeeOf(payment)}${refOf(payment) ? ` invoice ${refOf(payment)}` : ""}` : "this payment";
-    await app.sendMessage({ role: "user", content: [{ type: "text", text: `Cancel the payment for ${what}. Do not pay it or propose it again.` }] });
+    setProblem(null);
+    setBusy(true);
+    const result = await app.callServerTool({ name: "cancel_payment", arguments: { proposal_id: payment.proposal_id } });
+    setBusy(false);
+    setConfirming(false);
+    if (result.isError) {
+      setProblem(result.content?.find((part) => part.type === "text")?.text ?? "Could not cancel this payment.");
+      return;
+    }
+    const data = payload(result) as Payment | undefined;
+    if (data?.proposal_id) setPayment((current) => ({ ...current, ...data }));
   };
 
   return (
@@ -93,20 +104,29 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
       )}
       {payment.bank_reference && <p className="receipt-line"><span>Bank reference</span> <b className="mono">{payment.bank_reference}</b></p>}
 
-      {decidable && (
+      {decidable && !confirming && (
         <div className="actions">
           <label className="check"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked the details</label>
           <button className={`btn ${checked ? "primary" : ""}`} disabled={!checked}
             onClick={approve} aria-label="Approve at Bank of Cyprus">
             Approve at <span className="boc-chip"><img src={bocLogo} alt="Bank of Cyprus" /></span>
           </button>
-          <button className="btn" onClick={cancel}>Cancel</button>
+          {payment.invoice_id && <button className="btn" onClick={() => setConfirming(true)}>Cancel</button>}
         </div>
       )}
       {state === "needs_you" && !payment.invoice_id && phase === "idle" && <p className="note">Ask your AI to get a corrected quote from the merchant.</p>}
+      {decidable && confirming && (
+        <div className="confirm" role="alertdialog" aria-label="Confirm cancel">
+          <p><b>Cancel this payment?</b> {review ? `${eur(review.amount_minor, review.currency)} to ${payeeOf(payment)}` : "It"} will be rejected and can't be approved afterwards.</p>
+          <div className="confirm-actions">
+            <button className="btn danger" onClick={cancel} disabled={busy}>{busy ? "Cancelling…" : "Yes, cancel payment"}</button>
+            <button className="btn" onClick={() => setConfirming(false)} disabled={busy}>Keep it</button>
+          </div>
+        </div>
+      )}
       {problem && <p className="note bad">{problem}</p>}
       {phase === "opened" && !FINAL.includes(state) && <p className="note">Finish at the bank. This updates when it's done. <button className="btn small link" onClick={refresh}>Check now</button></p>}
-      {phase === "cancelled" && <p className="note">Cancelled. Nothing was paid.</p>}
+      {state === "rejected" && <p className="note">Nothing was paid, and approval links for it no longer work.</p>}
 
       {payment.invoice_id && <Evidence invoiceId={payment.invoice_id} proposalId={payment.proposal_id} />}
     </section>

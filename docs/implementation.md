@@ -148,5 +148,6 @@ On 28 November 2026 the connector gained an inline view for hosts that render MC
 - **PDF rendering is serialised** by a lock: two pages rendered at once crashed the process with a memory error.
 - **Chat check (SANDBOX, through a tunnel to a local app).** The user listed proposals, filtered them, and approved and paid a ready payment through BoC from the claude.ai chat. Not yet checked live: releasing a hold, Open PDF, light theme.
 - **Preview.** `app/scripts/widget_gallery.py` serves every widget state at http://localhost:8100 with a test host and a temporary gateway.
-- **Gaps.** Cancel only sends a chat message. Purchase proposals cannot get an approval link yet. "Individual" is not a real owner type. Render needs the BoC callback registered before the bank step works there. No Greek copy in the widgets. No automated widget tests.
+- **Cancel** is real: `POST /v1/payments/{id}/cancel` (agent credential) and the `cancel_payment` tool reject a ready or held invoice proposal in Entoli, as the owner app does, and refuse once the bank step has started or for a blocked one. The card asks for confirmation first. It needs no bank login because it only lowers risk; the AI can also call it when the owner asks to cancel. Purchase proposals have no Cancel yet.
+- **Gaps.** Purchase proposals cannot get an approval link yet. "Individual" is not a real owner type. Render needs the BoC callback registered before the bank step works there. No Greek copy in the widgets. No automated widget tests.
 

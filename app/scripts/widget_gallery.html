@@ -34,7 +34,10 @@ const P = (inv, acct, amt) => ({tool: 'propose_payment', args: {invoice_id: inv,
 const READY = P('inv_demo_maria_pastry', 'SANDBOX-SUPPLIER-4543', 58000), HOLD = P('inv_demo_maria_coffee_big', 'SANDBOX-SUPPLIER-4521', 350000), BLOCK = P('inv_demo_maria_coffee_fake', 'SANDBOX-FAKE-9987', 124000);
 const SCENES = [
  {t: 'Ready to approve', d: 'Clear payment. Tick the box, then Approve.', ...READY},
+ {t: 'Cancel, asking first', d: 'The confirmation after tapping Cancel.', ...READY, acts: ['ask', 'wait']},
+ {t: 'Ready, after Cancel', d: 'Cancel rejects it in Entoli. Nothing was paid.', ...READY, acts: ['cancel']},
  {t: 'Needs your review (hold)', d: 'Unusual amount.', ...HOLD},
+ {t: 'Hold, after Cancel', ...HOLD, acts: ['cancel']},
  {t: 'Blocked', d: 'Hidden text and a changed account.', ...BLOCK},
  {t: 'Waiting for the bank', ...READY, patch: paid({state: 'in_progress', payment_status: 'AWAITING_BANK_APPROVAL', reasons: []})},
  {t: 'Paid', ...READY, patch: paid({state: 'paid', payment_status: 'COMPLETED', bank_reference: BANK, reasons: []})},
@@ -53,18 +56,26 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const click = (d, re) => [...d.querySelectorAll('button')].find(b => re.test(b.textContent))?.click();
 
 function mount(scene, frame, log) {
+  let shown = null;  // what this card was given, so a faked Cancel can answer with the same payment, rejected
   const post = (m) => frame.contentWindow.postMessage({jsonrpc: '2.0', ...m}, '*');
   const onMsg = async (e) => {
     if (e.source !== frame.contentWindow) return;
     const m = e.data;
     if (m.method === 'ui/initialize') post({id: m.id, result: {protocolVersion: m.params.protocolVersion, hostInfo: {name: 'gallery', version: '1'},
       hostCapabilities: {serverTools: {}, openLinks: {}, message: {}}, hostContext: {theme, displayMode: 'inline', availableDisplayModes: ['inline']}}});
+    else if (m.method === 'tools/call' && m.params.name === 'cancel_payment') {
+      // Faked here so the gallery stays repeatable. The real tool rejects the proposal in Entoli.
+      const id = m.params.arguments.proposal_id, found = shown && (shown.proposal_id === id ? shown : (shown.payments || []).find(p => p.proposal_id === id));
+      log.textContent += 'CANCEL ' + id.slice(0, 8) + '\n';
+      post({id: m.id, result: {content: [], structuredContent: {...found, state: 'rejected', owner_decision: 'rejected', payment_status: 'NOT_STARTED'}}});
+    }
     else if (m.method === 'tools/call') post({id: m.id, result: await call(m.params.name, m.params.arguments)});
     else if (m.method === 'ui/open-link') { log.textContent += 'OPEN ' + m.params.url.replace(/(approve\/).*/, '$1…') + '\n'; post({id: m.id, result: {}}); }
     else if (m.method === 'ui/message') { log.textContent += 'MESSAGE ' + m.params.content[0].text + '\n'; post({id: m.id, result: {}}); }
     else if (m.method === 'ui/notifications/size-changed') frame.style.height = m.params.height + 'px';
     else if (m.method === 'ui/notifications/initialized') {
       let r = await call(scene.tool, scene.args); if (scene.patch) r = scene.patch(r);
+      shown = r.structuredContent;
       post({method: 'ui/notifications/tool-result', params: r});
       for (const act of scene.acts || []) {
         await sleep(900); const d = frame.contentDocument;
@@ -72,6 +83,9 @@ function mount(scene, frame, log) {
         if (act === 'second') d.querySelectorAll('button.row')[1]?.click();
         if (act === 'last') [...d.querySelectorAll('button.row')].pop()?.click();
         if (act === 'view') click(d, /View invoice/);
+        if (act === 'wait') await sleep(1200);
+        if (act === 'ask') { await sleep(600); click(d, /^Cancel$/); }
+        if (act === 'cancel') { await sleep(600); click(d, /^Cancel$/); await sleep(500); click(d, /Yes, cancel/); }
         if (act === 'orig') { await sleep(700); click(d, /^Original$/); }
       }
     }

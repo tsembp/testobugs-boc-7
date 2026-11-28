@@ -48,6 +48,7 @@ def test_exposes_only_read_propose_and_status_tools(gateway):  # plus the two re
     assert asyncio.run(run()) == {
         "list_invoices", "read_invoice", "propose_payment", "propose_purchase", "get_payment_status",
         "get_approval_link", "list_payments", "get_invoice_review", "get_invoice_page", "get_invoice_pdf_link",
+        "cancel_payment",
     }
 
 
@@ -355,3 +356,20 @@ def test_the_proposals_list_can_keep_only_pending_paid_or_blocked_ones(business)
     assert shown("pending") == (["EP-1932"], 2)
     assert shown("blocked") == (["CB-2026-119"], 2)
     assert shown("paid") == ([], 2)
+
+
+def test_cancelling_from_the_chat_rejects_a_ready_or_held_proposal_but_not_a_blocked_or_unknown_one(business):
+    app, tokens = business
+    maria = tokens["maria"]
+    def propose_one(number):
+        inv = invoice_by_no(app, maria, number)
+        return call(app, "propose_payment", {"invoice_id": inv["invoice_id"], "recipient_account_id": inv["account_id"],
+                                             "amount_minor": inv["amount_minor"]}, token=maria).structured_content
+    ready, held, blocked = propose_one("EP-1932"), propose_one("CB-2026-118"), propose_one("CB-2026-119")
+    for proposal in (ready, held):
+        done = call(app, "cancel_payment", {"proposal_id": proposal["proposal_id"]}, token=maria)
+        assert not done.is_error and done.structured_content["state"] == "rejected"
+        assert call(app, "get_approval_link", {"proposal_id": proposal["proposal_id"]}, token=maria).is_error  # no way back
+    assert call(app, "cancel_payment", {"proposal_id": blocked["proposal_id"]}, token=maria).is_error
+    assert call(app, "cancel_payment", {"proposal_id": "nope"}, token=maria).is_error
+    assert "do not ask the owner" not in str(done)  # the AI-safe view

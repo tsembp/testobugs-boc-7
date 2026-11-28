@@ -299,7 +299,7 @@ class InvoiceGuard:
         return {"summary": summary, "payments": payments}
 
     # -- owner actions ----------------------------------------------------------------
-    def decide(self, owner_id: str, proposal_id: str, action: str) -> dict:
+    def decide(self, owner_id: str, proposal_id: str, action: str, *, via: str | None = None) -> dict:
         row = self._row(owner_id, proposal_id)
         if row is None:
             raise HTTPException(404, "Payment not found.")
@@ -328,11 +328,12 @@ class InvoiceGuard:
             if invoice and invoice["status"] == "proposed":
                 self.invoices.set_status(owner_id, row["invoice_id"], "unpaid")
         verb = "approved" if new == "approved" else "rejected"
-        self.activity.add(
-            owner_id, f"owner_{verb}",
-            f"You {verb} {eur(row['amount_minor'])} to {row['supplier_name']}"
-            + (" and released it to Bank of Cyprus." if new == "approved" else "."), proposal_id,
-        )
+        amount = f"{eur(row['amount_minor'])} to {row['supplier_name']}"
+        if new == "rejected" and via == "chat":
+            text = f"You cancelled {amount} from your AI chat."
+        else:
+            text = f"You {verb} {amount}" + (" and released it to Bank of Cyprus." if new == "approved" else ".")
+        self.activity.add(owner_id, f"owner_{verb}", text, proposal_id)
         return self.view(self._row(owner_id, proposal_id))
 
     def report_scam(self, owner_id: str, proposal_id: str) -> dict:

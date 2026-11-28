@@ -307,6 +307,17 @@ def create_server(
 
     @server.tool(
         description=(
+            "Cancel a payment proposal the customer no longer wants, while it has not reached the bank. It is rejected "
+            "in Entoli and cannot be approved afterwards. Use it only when the customer asks to cancel."
+        ),
+        meta=SHOWS_VIEW,
+    )
+    async def cancel_payment(proposal_id: str) -> dict[str, Any]:
+        body = await call("POST", f"/v1/payments/{quote(proposal_id, safe='')}/cancel", pass_detail=True)
+        return owner_link(_explain(body))
+
+    @server.tool(
+        description=(
             "Read the current decision and payment status of a payment this agent proposed. "
             "Includes the bank reference once the bank confirms the transfer."
         ),

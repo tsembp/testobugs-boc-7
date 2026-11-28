@@ -205,3 +205,12 @@ button { font: inherit; cursor: pointer; }
 /* lists carry their state in the tag alone: no side bar */
 .row::before { display: none; }
 .row, .row.flat { padding-left: 4px; }
+
+/* the cancel confirmation: a small box in the card, not a full-screen layer, so it never gets clipped by the frame */
+.confirm { margin-top: 14px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line2); background: var(--color-raised); animation: rise .25s var(--ease) both; }
+.confirm p { margin: 0 0 12px; font-size: 14.5px; }
+.confirm-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn.danger { background: #b23a2a; border-color: #b23a2a; color: #fff; box-shadow: none; }
+.btn.danger:hover:not(:disabled) { background: #99301f; border-color: #99301f; }
+:root[data-theme="dark"] .btn.danger { background: #c4432f; border-color: #c4432f; }
+:root[data-theme="dark"] .btn.danger:hover:not(:disabled) { background: #d4503b; border-color: #d4503b; }
