@@ -159,7 +159,7 @@ def create_app(
     mcp_holder: dict = {}
     mcp_server = create_mcp_server(
         gateway_url="http://localhost", token_provider=CURRENT_TOKEN.get, remote=True,
-        public_url=lambda: mcp_holder["app"].state.public_url,
+        public_url=lambda: mcp_holder["app"].state.owner_url,  # the owner opens this in their own browser
         transport=httpx.ASGITransport(app=lambda *a, **k: mcp_holder["app"](*a, **k)),
     )
     mcp_app = mcp_server.streamable_http_app(
