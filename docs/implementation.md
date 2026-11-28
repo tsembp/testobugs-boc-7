@@ -110,3 +110,7 @@ The local rehearsal server was stopped. Ask BoC to trace this authorization fail
 On 27 November 2026 at 21:37 EET, a fresh EUR 180 sandbox payment through Entoli completed with `CPLT`. The sole deliberate request change was to send the registered `http://localhost:8000/v1/bank/callback` as literal text in the browser authorization URL. BoC returned a valid authorization code and matching OAuth state. Entoli validated the browser session, exchanged the code, executed the transfer, and saved the bank reference. The token request still uses ordinary form encoding.
 
 The localhost rehearsal server was stopped after confirming the stored reference. The permanent change preserves this URL form in the sandbox client. The next milestone is to connect the MCP proposal tools and the customer review screen to this backend.
+
+## Invoice Guard live sandbox payment
+
+On 28 November 2026 (morning, Nicosia), a local app with the real BoC sandbox settings completed one Invoice Guard payment. An agent connection proposed the synthetic Maria's Café invoice `PS-2207` (EUR 580.00) through `POST /v1/invoice-payments`. Entoli returned CLEAR with no reasons. The owner approved at BoC, entered the OTP, and returned to the app. The payment shows `paid` with a bank reference, and the invoice shows `paid`. The server log recorded no errors. This is SANDBOX evidence for the Invoice Guard flow; the proposal was made over REST with an agent token, not through MCP. The 120 offline tests passed on Python 3.13 beforehand.
