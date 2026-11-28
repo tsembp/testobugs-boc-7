@@ -437,3 +437,13 @@ button.invoice-marker span {
   .invoice-evidence { padding: 16px; }
   .invoice-stage { padding: 12px; }
 }
+
+/* ---------- drop invoices, evidence under checks ---------- */
+.drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 32px 16px; border: 1px dashed var(--line-2); border-radius: var(--r); background: var(--paper); text-align: center; cursor: pointer; transition: background-color var(--duration-quick) var(--ease), border-color var(--duration-quick) var(--ease); }
+.drop strong { font-weight: 700; }
+.drop:hover, .drop.over { background: var(--brand-tint); border-color: var(--brand-blue); }
+.results { margin-top: 16px; }
+.result { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.evidence-quote { display: block; margin-top: 6px; padding: 10px 12px; border: 1px solid rgba(168, 100, 17, .45); border-radius: var(--r-sm); background: var(--warn-bg); font-size: 13px; line-height: 20px; word-break: break-word; }
+.evidence-quote strong { display: block; margin-bottom: 2px; color: var(--warn); font-weight: 700; }
+.evidence-quote .quote { font-family: var(--mono); font-size: 12px; }

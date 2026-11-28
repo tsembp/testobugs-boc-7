@@ -29,10 +29,10 @@ def seed_demo(*, suppliers: SupplierRepository, invoices: InvoiceRepository, sca
             supplier_ids[(owner_id, name)] = supplier_id
     # Demo Kiosk got scammed earlier. After one more business is caught, the account is confirmed for everyone.
     scam.report("kiosk", bank, accounts["FAKE"], "SEEDED_DEMO_REPORT")
+    folder = data_dir / "demo_invoices"
+    made = demo_data.make_all(folder)  # always written, so the PDFs can be dropped into the app live
     if not with_invoices:
         return
-    folder = data_dir / "demo_invoices"
-    made = demo_data.make_all(folder)
     for spec in demo_data.demo_invoice_specs(accounts):
         path = made[f"{spec['owner']}-{spec['key']}"]
         extracted = pdf.extract(path.read_bytes())
@@ -41,4 +41,6 @@ def seed_demo(*, suppliers: SupplierRepository, invoices: InvoiceRepository, sca
             supplier_id=supplier_ids.get((spec["owner"], spec["supplier"])), supplier_name=spec["supplier"],
             invoice_no=spec["invoice_no"], bank_id=bank, account_id=spec["account"], amount_minor=spec["total"],
             pdf_source=path, visible_text=extracted.visible_text, hidden_text=extracted.hidden_text,
+            faint_text=extracted.faint_text, visible_instructions=extracted.visible_instructions,
+            active_content=extracted.active_content,
         )

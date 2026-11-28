@@ -63,6 +63,24 @@ def decide(proposal_id: str, body: Decision, request: Request, actor: Annotated[
     return _guard(request).decide(actor.owner_id, proposal_id, body.action)
 
 
+@router.post("/v1/payments/{proposal_id}/approval-link")
+def approval_link(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_agent)]) -> dict:
+    """A one-time link the owner can open to go to the bank. The AI cannot use it: authorising needs the owner's bank login."""
+    token = _guard(request).create_approval_link(actor.owner_id, actor.agent_id, proposal_id)
+    return {"url": f"{request.app.state.owner_url}/approve/{token}",
+            "expires_in_seconds": InvoiceGuard.LINK_LIFETIME_SECONDS}
+
+
+@router.post("/v1/payments/{proposal_id}/accept-account-change")
+def accept_account_change(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_owner)]) -> dict:
+    return _guard(request).accept_account_change(actor.owner_id, proposal_id)
+
+
+@router.post("/v1/payments/{proposal_id}/withdraw-report")
+def withdraw_report(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_owner)]) -> dict:
+    return _guard(request).withdraw_report(actor.owner_id, proposal_id)
+
+
 @router.post("/v1/payments/{proposal_id}/report-scam")
 def report_scam(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_owner)]) -> dict:
     return _guard(request).report_scam(actor.owner_id, proposal_id)

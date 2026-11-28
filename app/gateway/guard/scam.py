@@ -50,6 +50,15 @@ class ScamList:
             }
         return ScamStatus(len(owners), owner_id in owners)
 
+    def withdraw(self, owner_id: str, bank_id: str, account_id: str) -> bool:
+        """Remove this business's own report. Returns True if there was one."""
+        with session(self.db_path) as db:
+            cursor = db.execute(
+                "DELETE FROM scam_reports WHERE account_hash = ? AND owner_id = ?",
+                (self.account_hash(bank_id, account_id), owner_id),
+            )
+        return cursor.rowcount == 1
+
     def report(self, owner_id: str, bank_id: str, account_id: str, reason: str) -> bool:
         """Returns True if this business had not reported the account before."""
         with session(self.db_path) as db:

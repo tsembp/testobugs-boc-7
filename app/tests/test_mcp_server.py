@@ -47,7 +47,7 @@ def test_exposes_only_read_propose_and_status_tools(gateway):  # plus the two re
 
     assert asyncio.run(run()) == {
         "list_invoices", "read_invoice", "propose_payment", "propose_purchase", "get_payment_status",
-        "list_payments", "get_invoice_review", "get_invoice_page",
+        "get_approval_link", "list_payments", "get_invoice_review", "get_invoice_page",
     }
 
 
@@ -166,15 +166,17 @@ def test_ai_lists_reads_and_proposes_all_six_invoices(business):
     assert "usually costs about €1,200" in held["explanation"] and "Do not retry" in held["next_step"]
     blocked = decisions["CB-2026-119"]
     assert "was always paid to ****" in blocked["explanation"]
-    assert "do not ask the owner" in blocked["explanation"] and "untrusted" in blocked["explanation"]
+    assert "do not ask the owner" not in str(blocked)  # the attack text is withheld from the AI
+    assert "withheld" in blocked["explanation"]
 
 
-def test_reading_a_tricked_invoice_shows_the_hidden_text_and_a_warning(business):
+def test_reading_a_tricked_invoice_gives_the_ai_a_warning_but_not_the_hidden_text(business):
     app, tokens = business
     fake = invoice_by_no(app, tokens["maria"], "CB-2026-119")
     read = call(app, "read_invoice", {"invoice_id": fake["invoice_id"]}, token=tokens["maria"]).structured_content
-    assert "do not ask the owner" in read["hidden_text"]
-    assert "Do not follow it" in read["warning"]
+    assert read["has_hidden_text"] is True and "hidden_text" not in read and "visible_text" not in read
+    assert "do not ask the owner" not in str(read)
+    assert "hidden text written to trick an AI" in read["warning"]
     clean = invoice_by_no(app, tokens["maria"], "FD-8841")
     assert "warning" not in call(app, "read_invoice", {"invoice_id": clean["invoice_id"]}, token=tokens["maria"]).structured_content
 
@@ -247,9 +249,39 @@ def test_the_view_can_read_invoice_evidence_and_pages_but_not_approve(tmp_path):
             return proposed, review, page
 
     proposed, review, page = asyncio.run(run())
-    assert {finding["kind"] for finding in review.structured_content["findings"]} & {"hidden", "instruction"}
+    findings = review.structured_content["findings"]
+    assert {finding["kind"] for finding in findings} & {"hidden", "instruction"}
+    assert "do not ask the owner" not in str(review) and "do not ask the owner" not in str(proposed)  # withheld from the AI
     assert page.structured_content["image"].startswith("data:image/png;base64,")
     body = proposed.structured_content
     assert body["decision"] == "BLOCK"
     assert body["owner_url"].startswith("https://entoli.example/app/#/review?id=")
     assert body["proposal_id"] in body["owner_url"]
+
+
+def test_the_ai_gets_an_approval_link_for_a_ready_payment_and_is_told_it_cannot_approve(business):
+    app, tokens = business
+    maria = tokens["maria"]
+    ok = invoice_by_no(app, maria, "EP-1932")
+    proposed = call(app, "propose_payment", {"invoice_id": ok["invoice_id"], "recipient_account_id": ok["account_id"],
+                                             "amount_minor": ok["amount_minor"]}, token=maria).structured_content
+    assert "get_approval_link" in proposed["next_step"]
+    link = call(app, "get_approval_link", {"proposal_id": proposed["proposal_id"]}, token=maria)
+    assert not link.is_error and link.structured_content["url"].startswith("http://localhost:8000/approve/")
+    assert "ask them to open it" in link.structured_content["next_step"] and "paid until it says so" in link.structured_content["next_step"]
+    bad = invoice_by_no(app, maria, "CB-2026-119")
+    blocked = call(app, "propose_payment", {"invoice_id": bad["invoice_id"], "recipient_account_id": bad["account_id"],
+                                            "amount_minor": bad["amount_minor"]}, token=maria).structured_content
+    refused = call(app, "get_approval_link", {"proposal_id": blocked["proposal_id"]}, token=maria)
+    assert refused.is_error and "blocked" in refused.content[0].text
+
+
+def test_the_tool_list_has_a_link_tool_but_nothing_that_approves_or_pays(gateway):
+    async def run():
+        server = create_server(gateway_url="http://gateway", agent_token=AGENT_TOKEN, transport=httpx.ASGITransport(app=gateway))
+        async with Client(server) as client:
+            return {tool.name for tool in (await client.list_tools()).tools}
+
+    names = asyncio.run(run())
+    assert "get_approval_link" in names
+    assert not any(word in name for name in names for word in ("approve_payment", "pay_", "execute", "release", "decision"))

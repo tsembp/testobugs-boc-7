@@ -121,7 +121,8 @@ def create_app(
     scam = ScamList(path, flag_secret or load_flag_secret(path))
     activity = ActivityLog(path)
     if _env_flag("ENTOLI_SEED_DEMO") if seed_demo is None else seed_demo:
-        seed.seed_demo(suppliers=suppliers, invoices=invoices, scam=scam, data_dir=data_dir)
+        seed.seed_demo(suppliers=suppliers, invoices=invoices, scam=scam, data_dir=data_dir,
+                       with_invoices=os.getenv("ENTOLI_SEED_INVOICES", "1") != "0")
     guard = InvoiceGuard(path, invoices=invoices, suppliers=suppliers, scam=scam, identity=identity,
                          activity=activity, attempts=attempts)
     if demo_recipient_account_id:
@@ -178,6 +179,8 @@ def create_app(
     app.state.scam = scam
     app.state.web_enabled = WEB_DIR.is_dir()
     app.state.public_url = (public_url or os.getenv("ENTOLI_PUBLIC_URL") or "").rstrip("/") or None
+    # Where the owner's browser reaches Entoli. Approval links point here; the bank returns the browser here too.
+    app.state.owner_url = (os.getenv("ENTOLI_OWNER_URL") or "http://localhost:8000").rstrip("/")
     app.state.actor_tokens = tuple(
         (value.encode(), actor)
         for value, actor in (

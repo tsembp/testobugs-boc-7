@@ -30,6 +30,7 @@ Open **http://localhost:8000** (not 127.0.0.1: the bank returns to `localhost`).
 | `ENTOLI_GATEWAY_URL`, `ENTOLI_AGENT_TOKEN` | Read by the local stdio MCP server only. |
 | `ENTOLI_PUBLIC_URL` | Public address shown in the connector panel. `scripts/share.sh` sets it. |
 | `ENTOLI_PROVISIONED_AGENTS` | JSON `{"eag_...": "<owner_id>"}`: fixed connector tokens that survive restarts (hosted copies). |
+| `ENTOLI_OWNER_URL` | Where the owner's browser reaches Entoli; approval links point here. Default `http://localhost:8000`. |
 | `ENTOLI_ALLOW_REMOTE_UI` | `1` lets non-localhost hosts reach the owner screens and REST API (real deployment only). |
 
 Generate the demo PDFs alone with `python -m scripts.make_demo_invoices [folder]`.

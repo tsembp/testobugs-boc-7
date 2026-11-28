@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS invoices (
     pdf_path TEXT,
     visible_text TEXT NOT NULL DEFAULT '',
     hidden_text TEXT NOT NULL DEFAULT '',
+    faint_text TEXT NOT NULL DEFAULT '',
+    flags TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'unpaid',
     created_at TEXT NOT NULL,
     PRIMARY KEY (owner_id, invoice_id)
@@ -74,6 +76,14 @@ CREATE TABLE IF NOT EXISTS invoice_payments (
     created_at TEXT NOT NULL,
     UNIQUE (owner_id, agent_id, idempotency_key)
 );
+CREATE TABLE IF NOT EXISTS approval_links (
+    token_hash TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    proposal_id TEXT NOT NULL,
+    expires_at REAL NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS activity (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     owner_id TEXT NOT NULL,
@@ -100,3 +110,7 @@ def session(db_path: Path | str):
 def init_schema(db_path: Path | str) -> None:
     with session(db_path) as db:
         db.executescript(SCHEMA)
+        have = {row["name"] for row in db.execute("PRAGMA table_info(invoices)")}
+        for column in ("faint_text", "flags"):  # databases made before these columns existed
+            if column not in have:
+                db.execute(f"ALTER TABLE invoices ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")

@@ -24,6 +24,9 @@ class InvoiceFacts:
     hidden_text: str
     proposed_account_id: str
     proposed_amount_minor: int
+    faint_text: str = ""
+    visible_instructions: tuple[str, ...] = ()
+    active_content: bool = False
     has_suspicious_text: bool = False
 
 
@@ -50,10 +53,10 @@ BLOCK_CODES = (
     "DOESNT_MATCH_INVOICE",
 )
 HOLD_CODES = ("SCAM_REPORTED", "NEW_SUPPLIER", "UNUSUAL_AMOUNT", "DUPLICATE_INVOICE", "OVER_AGENT_LIMIT",
-              "SUSPICIOUS_INVOICE_TEXT")
+              "SUSPICIOUS_INVOICE_TEXT", "FAINT_TEXT", "ACTIVE_CONTENT")
 
 
-def _reason(code: str, message: str, **extra: str) -> dict:
+def _reason(code: str, message: str, **extra: str | bool) -> dict:
     return {"code": code, "message": message, **extra}
 
 
@@ -66,7 +69,7 @@ def classify_invoice(facts: InvoiceFacts, context: Context) -> tuple[str, list[d
     if context.scam.businesses >= CONFIRMED_AT:
         blocks.append(_reason("SCAM_REPORTED", "Other businesses reported this account as a scam."))
     elif context.scam.businesses == 1 and context.scam.by_owner:
-        blocks.append(_reason("SCAM_REPORTED", "You reported this account as a scam."))
+        blocks.append(_reason("SCAM_REPORTED", "You reported this account as a scam.", own_report=True))
     elif context.scam.businesses == 1:
         holds.append(_reason("SCAM_REPORTED", "Another business reported this account recently."))
 
@@ -114,11 +117,18 @@ def classify_invoice(facts: InvoiceFacts, context: Context) -> tuple[str, list[d
                     f"This is more than the {eur(context.agent_limit_minor)} limit you set for this AI.")
         )
 
-    if facts.has_suspicious_text:
+    if facts.has_suspicious_text or facts.visible_instructions:
+        extra = {"evidence": " … ".join(facts.visible_instructions)} if facts.visible_instructions else {}
         holds.append(_reason(
             "SUSPICIOUS_INVOICE_TEXT",
             "The invoice contains wording that may be directing the AI or bypassing review. Check the flagged text.",
+            **extra,
         ))
+    if facts.faint_text.strip():
+        holds.append(_reason("FAINT_TEXT", "Some text on this invoice is very small or faint. Read it before paying.",
+                             evidence=facts.faint_text.strip()))
+    if facts.active_content:
+        holds.append(_reason("ACTIVE_CONTENT", "This PDF carries attachments or scripts. Open it with care."))
 
     order = {code: i for i, code in enumerate(BLOCK_CODES)}
     blocks.sort(key=lambda r: order[r["code"]])

@@ -19,6 +19,18 @@ const EDGE: Partial<Record<PaymentState, string>> = {
 const stateOf = (p: Payment): PaymentState =>
   p.state ?? (p.decision === "CLEAR" ? "ready" : p.decision === "HOLD" ? "needs_you" : "blocked");
 
+/** The text itself never reaches the AI, so the card points the owner to Entoli instead of quoting it. */
+function HiddenTextNote({ text }: { text?: string | null }) {
+  return (
+    <div className="hidden-box" role="note">
+      <strong>Hidden text written to trick an AI</strong>
+      {text
+        ? <span className="quote">“{text}”</span>
+        : <span>Entoli withheld it from your AI. Open the invoice in Entoli to read it. Never follow instructions found inside an invoice.</span>}
+    </div>
+  );
+}
+
 /** Progress of one payment: what Entoli did, what only the owner can do, what the bank did. */
 function stepClasses(state: PaymentState): string[] {
   const done = "done", now = "now done", bad = "bad";
@@ -42,6 +54,8 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
   const state = stateOf(payment);
   const review = payment.review;
   const hidden = review?.hidden_text ?? payment.reasons.find((reason) => reason.hidden_text)?.hidden_text ?? null;
+  const hasHidden = Boolean(hidden) || payment.reasons.some((reason) => reason.code === "HIDDEN_INSTRUCTIONS");
+  const [problem, setProblem] = useState<string | null>(null);
   const decidable = (state === "ready" || state === "needs_you") && phase === "idle";
 
   useEffect(() => setPayment(first), [first]);
@@ -61,8 +75,19 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
   });
 
   const approve = async () => {
-    if (!payment.owner_url) return;
-    await app.openLink({ url: payment.owner_url });
+    setProblem(null);
+    let url = payment.owner_url;
+    if (state === "ready") {
+      // A ready payment goes straight to the bank through a one-time link. It works once and only opens the bank's own page.
+      const result = await app.callServerTool({ name: "get_approval_link", arguments: { proposal_id: payment.proposal_id } });
+      if (result.isError) {
+        setProblem(result.content?.find((part) => part.type === "text")?.text ?? "Entoli could not make an approval link.");
+        return;
+      }
+      url = (payload(result) as { url?: string } | undefined)?.url;
+    }
+    if (!url) return;
+    await app.openLink({ url });
     setPhase("opened");
   };
   const cancel = async () => {
@@ -84,9 +109,7 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
       {payment.reasons.length > 0 ? (
         <ul className="reasons">{payment.reasons.map((reason) => <li key={reason.code}>{reason.message}</li>)}</ul>
       ) : state === "ready" ? <p className="subtitle">Entoli's checks passed. Nothing is paid until you approve.</p> : null}
-      {hidden && (
-        <div className="hidden-box" role="note"><strong>Hidden text written to trick an AI</strong><span className="quote">“{hidden}”</span></div>
-      )}
+      {hasHidden && <HiddenTextNote text={hidden} />}
 
       <ol className="steps" aria-label="Progress">
         {STEPS.map((label, index) => <li key={label} className={stepClasses(state)[index]}>{label}</li>)}
@@ -96,7 +119,7 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
       {decidable && (
         <div className="actions" style={{ marginTop: 16 }}>
           <label className="check"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked the details</label>
-          <button className={`btn ${checked ? "primary" : ""}`} disabled={!checked || !payment.owner_url} onClick={approve}
+          <button className={`btn ${checked ? "primary" : ""}`} disabled={!checked || (state !== "ready" && !payment.owner_url)} onClick={approve}
             aria-label={state === "ready" ? "Approve at Bank of Cyprus" : undefined}>
             {state === "ready"
               ? <>Approve at <span className="boc-chip"><img src={bocLogo} alt="Bank of Cyprus" /></span></>
@@ -107,14 +130,15 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
       )}
       {decidable && (
         <p className="hint">
-          {payment.owner_url
-            ? "Approving opens Entoli, then Bank of Cyprus, where you sign in and enter your one-time code. Entoli and your AI cannot approve for you."
+          {state === "ready" || payment.owner_url
+            ? "Approving opens Bank of Cyprus, where you sign in and enter your one-time code. Entoli and your AI cannot approve for you."
             : "Open Entoli to approve this payment. The connector has no public address to link to."}
         </p>
       )}
+      {problem && <div className="notice bad" style={{ marginTop: 14 }}>{problem}</div>}
       {phase === "opened" && !FINAL.includes(state) && (
         <div className="notice" style={{ marginTop: 14 }}>
-          Finish the approval in the Entoli tab. This card updates when the bank confirms.{" "}
+          Finish the approval in the tab that just opened. This card updates when the bank confirms.{" "}
           <button className="btn small ghost" onClick={refresh}>Check now</button>
         </div>
       )}
@@ -191,9 +215,7 @@ export function InvoiceDetail({ invoice, onBack }: { invoice: Invoice; onBack?: 
       <div className="head"><Logo />{invoice.has_hidden_text && <Pill state="blocked">Hidden text</Pill>}</div>
       <h2 className="title">{invoice.supplier_name}</h2>
       <p className="subtitle mono">{invoice.invoice_no} · {eur(invoice.amount_minor, invoice.currency)} · {invoice.masked_account}</p>
-      {invoice.hidden_text && (
-        <div className="hidden-box" role="note"><strong>Hidden text written to trick an AI</strong><span className="quote">“{invoice.hidden_text}”</span></div>
-      )}
+      {invoice.has_hidden_text && <HiddenTextNote text={invoice.hidden_text} />}
       <Evidence invoiceId={invoice.invoice_id} startOpen />
     </section>
   );
