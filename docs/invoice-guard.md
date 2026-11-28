@@ -21,17 +21,20 @@ All reasons are returned. Any BLOCK blocks, otherwise any HOLD holds, otherwise 
 |---|---|---|
 | BLOCK | `SCAM_REPORTED` | 2 or more businesses reported the account, or this business did |
 | BLOCK | `BANK_ACCOUNT_CHANGED` | the invoice's account differs from the supplier's saved account |
-| BLOCK | `HIDDEN_INSTRUCTIONS` | the PDF has white, tiny (<4 pt) or off-page text. The text is returned. |
+| BLOCK | `HIDDEN_INSTRUCTIONS` | the PDF has text a person cannot read (contrast under 1.3:1 with what is behind it, under 4 pt, off the page) or instruction-like text in its properties or annotations. The owner sees the text; the AI does not. |
 | BLOCK | `DOESNT_MATCH_INVOICE` | the AI's account or amount differs from the invoice |
 | HOLD | `SCAM_REPORTED` | exactly one other business reported the account |
 | HOLD | `NEW_SUPPLIER` | no supplier of that name (or link) in the owner's list |
 | HOLD | `UNUSUAL_AMOUNT` | more than 2x the supplier's usual amount |
 | HOLD | `DUPLICATE_INVOICE` | same supplier and invoice number already proposed or paid (rejected or failed ones don't count) |
 | HOLD | `OVER_AGENT_LIMIT` | above the optional limit the owner set for that agent |
+| HOLD | `SUSPICIOUS_TEXT` | visible text that gives instructions or says bank details changed (fixed phrase list) |
+| HOLD | `FAINT_TEXT` | text that is hard to read: contrast under 2.2:1 or under 6 pt |
+| HOLD | `ACTIVE_CONTENT` | the PDF carries attachments or scripts |
 
 Stored values come from the **invoice**, not from the AI. Supplier matching uses the linked supplier or the same name, so leaving the link empty cannot skip the checks. Account IDs keep their case and are compared exactly.
 
-Auto-report: a BLOCK for `BANK_ACCOUNT_CHANGED` or `HIDDEN_INSTRUCTIONS` adds the invoice's account to the shared list. The list stores `HMAC(ENTOLI_FLAG_SECRET, bank:account)` and never reveals which business reported.
+Auto-report: a BLOCK for `HIDDEN_INSTRUCTIONS` adds the invoice's account to the shared list. A changed bank account is **not** reported automatically, because a real supplier can move banks. Instead the owner can confirm the change (`POST /v1/payments/{id}/accept-account-change`, refused when the invoice also hides instructions or the account has scam reports), which updates the saved supplier so the AI can propose again. An owner can take back their own report (`POST /v1/payments/{id}/withdraw-report`). The list stores `HMAC(ENTOLI_FLAG_SECRET, bank:account)` and never reveals which business reported.
 
 ## Payment lifecycle
 
@@ -58,6 +61,8 @@ Auto-report: a BLOCK for `BANK_ACCOUNT_CHANGED` or `HIDDEN_INSTRUCTIONS` adds th
 | `GET /v1/payments/{id}` | owner or its agent | one payment (invoice or hotel) |
 | `POST /v1/payments/{id}/decision` | owner | `{"action":"approve"\|"reject"}` |
 | `POST /v1/payments/{id}/report-scam` | owner | report the account |
+| `POST /v1/payments/{id}/accept-account-change` | owner | confirm a real bank change for a blocked invoice |
+| `POST /v1/payments/{id}/withdraw-report` | owner | withdraw your own scam report |
 | `GET /v1/activity` | owner | timeline |
 | `GET /v1/demo/businesses`, `POST /v1/demo/login` | none | only when `ENTOLI_DEMO_LOGIN=1` |
 
@@ -73,9 +78,13 @@ Off localhost only `/mcp` and `/health` answer (`ENTOLI_ALLOW_REMOTE_UI=1` lifts
 
 `list_invoices`, `read_invoice`, `propose_payment`, `get_payment_status`, plus the legacy `propose_purchase`. Results include a plain-language `explanation` and `next_step`. Invoice text, including hidden text, is described to the AI as untrusted data.
 
+## What the AI can and cannot see
+The AI never receives the text of an invoice or any hidden or faint text, because that text can carry instructions aimed at it. Invoice reads and payment results give it structured fields, reason codes and warning flags only. The owner sees the evidence in the app.
+
 ## Known limits
 
-- Hidden-text detection covers white/near-white fill, font under 4 pt and off-page text. Text hidden behind images or shapes, or invisible render modes, is not detected.
+- Text detection is a best-effort alarm. It catches low contrast against the real background, small print, off-page text, and instruction-like text in plain sight, in properties and in annotations. It does **not** catch text covered by an image or shape, invisible render modes, transparency or clipping. The guarantee is the design, not the detector.
+- The instruction phrase list is fixed and crude, so it can miss rephrased attacks and occasionally flag an honest notice.
 - PDF prefill is a best-effort regex; the owner confirms every field.
 - A supplier's usual amount is set by the owner; it is not learned from history.
 - Single bank transfer per payment. Not built: batches, statement reconciliation, real login/signup, email or push notifications.

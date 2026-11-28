@@ -10,6 +10,10 @@ const STR = {
     claudeSteps: ['Open claude.ai, then Settings, then Connectors.', 'Choose Add custom connector.', 'Name it Entoli and paste the connector URL.', 'Ask Claude to read your invoices and propose payments.'],
     planNote: 'Custom connectors need a Claude plan that allows them. Check in your claude.ai settings.',
     otherApps: 'Claude Code and other apps', localAlt: 'Local alternative: Claude Desktop',
+    acceptChange: 'Supplier really changed account', acceptedToast: 'Supplier updated. Ask your AI to propose the payment again.',
+    withdrawReport: 'Withdraw my report', withdrawnToast: 'Report withdrawn.', evidenceTitle: 'What the invoice says',
+    hasFaint: 'Faint text', hasNotice: 'Instruction-like text', pdfFaint: 'This PDF has very small or faint text:', pdfNotice: 'This PDF has text that gives instructions or says bank details changed:',
+    'state.resolved': 'Resolved',
     connections: 'Your connections', home: 'Home', invoices: 'Invoices', suppliers: 'Suppliers', ai: 'AI connections', activity: 'Activity',
     signOut: 'Sign out', signInTitle: 'Sign in to Entoli', pickBusiness: 'Choose a business (demo)',
     orPaste: 'Or paste an owner token', tokenLabel: 'Owner token', signIn: 'Sign in', badToken: 'That token was not accepted.',
@@ -48,6 +52,10 @@ const STR = {
     claudeSteps: ['Ανοίξτε το claude.ai, μετά Ρυθμίσεις, μετά Συνδέσεις.', 'Επιλέξτε Προσθήκη προσαρμοσμένης σύνδεσης.', 'Ονομάστε την Entoli και επικολλήστε το URL.', 'Ζητήστε από το Claude να διαβάσει τα τιμολόγιά σας και να προτείνει πληρωμές.'],
     planNote: 'Οι προσαρμοσμένες συνδέσεις θέλουν πακέτο Claude που τις επιτρέπει. Ελέγξτε στις ρυθμίσεις του claude.ai.',
     otherApps: 'Claude Code και άλλες εφαρμογές', localAlt: 'Τοπική εναλλακτική: Claude Desktop',
+    acceptChange: 'Ο προμηθευτής άλλαξε όντως λογαριασμό', acceptedToast: 'Ο προμηθευτής ενημερώθηκε. Ζητήστε από το AI να προτείνει ξανά την πληρωμή.',
+    withdrawReport: 'Απόσυρση της αναφοράς μου', withdrawnToast: 'Η αναφορά αποσύρθηκε.', evidenceTitle: 'Τι λέει το τιμολόγιο',
+    hasFaint: 'Αχνό κείμενο', hasNotice: 'Κείμενο με οδηγίες', pdfFaint: 'Αυτό το PDF έχει πολύ μικρό ή αχνό κείμενο:', pdfNotice: 'Αυτό το PDF έχει κείμενο που δίνει οδηγίες ή λέει ότι άλλαξαν τα τραπεζικά στοιχεία:',
+    'state.resolved': 'Επιλύθηκε',
     connections: 'Οι συνδέσεις σας', home: 'Αρχική', invoices: 'Τιμολόγια', suppliers: 'Προμηθευτές', ai: 'Συνδέσεις AI', activity: 'Δραστηριότητα',
     signOut: 'Αποσύνδεση', signInTitle: 'Σύνδεση στο Entoli', pickBusiness: 'Επιλέξτε επιχείρηση (demo)',
     orPaste: 'Ή επικολλήστε token ιδιοκτήτη', tokenLabel: 'Token ιδιοκτήτη', signIn: 'Σύνδεση', badToken: 'Το token δεν έγινε δεκτό.',
@@ -254,12 +262,29 @@ function paymentCard(p, refresh) {
   if (p.state === 'needs_you') actions.push(
     h('button', { class: 'primary', onclick: decide('approve') }, t('approve')),
     h('button', { onclick: decide('reject') }, t('reject')));
+  const codes = reasons.map((x) => x.code);
+  const acceptChange = act(async () => {
+    if (!confirm(t('confirmAccountChange'))) throw new Error('');
+    await api(`/v1/payments/${p.proposal_id}/accept-account-change`, { method: 'POST' });
+    toast(t('acceptedToast'));
+    refresh();
+  });
+  const withdraw = act(async () => {
+    await api(`/v1/payments/${p.proposal_id}/withdraw-report`, { method: 'POST' });
+    toast(t('withdrawnToast'));
+    refresh();
+  });
+  if (p.state === 'blocked' && codes.includes('BANK_ACCOUNT_CHANGED') && !codes.includes('HIDDEN_INSTRUCTIONS')) {
+    actions.push(h('button', { onclick: acceptChange }, t('acceptChange')));
+  }
+  if (reasons.some((x) => x.own_report)) actions.push(h('button', { onclick: withdraw }, t('withdrawReport')));
   if (['needs_you', 'blocked'].includes(p.state)) actions.push(h('button', { class: 'ghost small', onclick: report }, t('reportScam')));
 
   const note = [];
   if (['blocked', 'needs_you'].includes(p.state) && reasons.length) {
     note.push(h('p', { class: 'reason' }, reasons[0].message));
     if (reasons.length > 1) note.push(h('ul', { class: 'more' }, reasons.slice(1).map((x) => h('li', {}, x.message))));
+    reasons.filter((x) => x.evidence).forEach((x) => note.push(h('div', { class: 'evidence' }, h('strong', {}, t('evidenceTitle')), h('span', { class: 'quote' }, '“', x.evidence, '”'))));
   } else if (p.state === 'paid') {
     note.push(receipt(t('bankRef'), p.bank_reference || ''));
   } else {
@@ -365,6 +390,8 @@ async function renderInvoices() {
     try {
       const out = await api('/v1/invoices/extract', { method: 'POST', body: await file.arrayBuffer(), headers: { 'Content-Type': 'application/pdf' } });
       slot.replaceChildren(h('p', { class: 'muted' }, t('fillIn')),
+        out.faint_text ? h('div', { class: 'notice warn' }, t('pdfFaint'), ' “', out.faint_text, '”') : null,
+        (out.instruction_like_text || []).length ? h('div', { class: 'notice warn' }, t('pdfNotice'), ' “', out.instruction_like_text.join(' … '), '”') : null,
         invoiceForm({ suppliers, values: out.prefill, uploadId: out.upload_id, hiddenText: out.hidden_text, onDone: reload }));
     } catch (error) { slot.replaceChildren(h('div', { class: 'notice bad' }, error.message)); }
   });
@@ -374,7 +401,9 @@ async function renderInvoices() {
       who(i.supplier_name, i.invoice_no + ' · ' + mask(i.account_id)),
       h('div', { class: 'c-amount' }, eur(i.amount_minor)),
       h('div', { class: 'c-state' }, stateTag(i.status === 'paid' ? 'paid' : i.status === 'blocked' ? 'blocked' : i.status, t('status_' + i.status)),
-        i.has_hidden_text ? stateTag('blocked', t('hasHidden')) : null),
+        i.has_hidden_text ? stateTag('blocked', t('hasHidden')) : null,
+        i.has_instruction_like_text ? stateTag('needs_you', t('hasNotice')) : null,
+        i.has_faint_text ? stateTag('needs_you', t('hasFaint')) : null),
       h('div', { class: 'c-actions' },
         i.has_pdf ? h('button', { class: 'ghost small', onclick: () => openPdf(i.invoice_id).catch((e) => toast(e.message)) }, t('viewPdf')) : null,
         i.status === 'unpaid' ? h('button', { class: 'ghost small', onclick: async () => {

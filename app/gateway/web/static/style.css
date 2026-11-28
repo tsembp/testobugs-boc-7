@@ -86,6 +86,10 @@ p { margin: 0 0 12px; }
 .receipt::after { content: ""; order: 1; flex: 1; border-bottom: 1px dotted var(--ink3); opacity: .5; transform: translateY(-4px); }
 .receipt .mono { order: 2; color: var(--ink); font-size: 12px; overflow-wrap: anywhere; }
 .hidden-box { margin-top: 8px; padding: 12px 16px; border: 1px solid var(--bad); border-radius: 8px; background: var(--bad-bg); color: var(--ink); font-size: 13px; line-height: 20px; word-break: break-word; }
+.evidence { margin-top: 8px; padding: 12px 16px; border: 1px solid var(--warn); border-radius: 8px; background: var(--warn-bg); font-size: 13px; line-height: 20px; word-break: break-word; }
+.evidence strong { display: block; margin-bottom: 4px; color: var(--warn); font-weight: 500; }
+.evidence .quote { font-family: var(--mono); font-size: 12px; }
+.dot.resolved { background: var(--ink3); }
 .hidden-box strong { display: block; margin-bottom: 4px; color: var(--bad); font-weight: 500; }
 .hidden-box .quote { font-family: var(--mono); font-size: 12px; line-height: 20px; }
 @media (max-width: 879px) {

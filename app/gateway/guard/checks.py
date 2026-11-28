@@ -51,7 +51,7 @@ HOLD_CODES = ("SCAM_REPORTED", "NEW_SUPPLIER", "UNUSUAL_AMOUNT", "DUPLICATE_INVO
               "SUSPICIOUS_TEXT", "FAINT_TEXT", "ACTIVE_CONTENT")
 
 
-def _reason(code: str, message: str, **extra: str) -> dict:
+def _reason(code: str, message: str, **extra: str | bool) -> dict:
     return {"code": code, "message": message, **extra}
 
 
@@ -64,7 +64,7 @@ def classify_invoice(facts: InvoiceFacts, context: Context) -> tuple[str, list[d
     if context.scam.businesses >= CONFIRMED_AT:
         blocks.append(_reason("SCAM_REPORTED", "Other businesses reported this account as a scam."))
     elif context.scam.businesses == 1 and context.scam.by_owner:
-        blocks.append(_reason("SCAM_REPORTED", "You reported this account as a scam."))
+        blocks.append(_reason("SCAM_REPORTED", "You reported this account as a scam.", own_report=True))
     elif context.scam.businesses == 1:
         holds.append(_reason("SCAM_REPORTED", "Another business reported this account recently."))
 

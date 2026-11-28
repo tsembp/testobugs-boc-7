@@ -22,17 +22,25 @@ SNIPPET = 140
 
 
 def find_instructions(text: str) -> list[str]:
-    """Short excerpts of instruction-like text, without duplicates, in order of appearance."""
+    """Short excerpts of instruction-like text. Overlapping matches are merged and cut at word boundaries."""
     flat = " ".join(text.split())
-    hits: list[tuple[int, str]] = []
-    for pattern in COMPILED:
-        match = pattern.search(flat)
-        if match:
-            start = max(0, match.start() - 20)
-            hits.append((match.start(), flat[start: start + SNIPPET].strip()))
-    seen, out = set(), []
-    for _, snippet in sorted(hits):
-        if snippet not in seen:
-            seen.add(snippet)
-            out.append(snippet)
+    windows = sorted(
+        (max(0, m.start() - 20), min(len(flat), m.end() + 60))
+        for pattern in COMPILED for m in [pattern.search(flat)] if m
+    )
+    merged: list[list[int]] = []
+    for start, end in windows:
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    out = []
+    for start, end in merged:
+        end = min(end, start + 2 * SNIPPET)
+        piece = flat[start:end]
+        if start > 0 and not flat[start - 1].isspace():  # do not begin in the middle of a word
+            piece = piece.split(" ", 1)[1] if " " in piece else piece
+        if end < len(flat) and not flat[end].isspace():  # nor end in one
+            piece = piece.rsplit(" ", 1)[0] if " " in piece else piece
+        out.append(piece.strip())
     return out

@@ -230,3 +230,14 @@ def test_instruction_like_text_in_plain_sight_is_reported_but_a_normal_invoice_i
     assert ai.visible_instructions
     normal = build(tmp_path / "c.pdf", lambda pdf: pdf.drawString(50, 600, "Payment terms: 30 days. Please pay by bank transfer to the account above."))
     assert normal.visible_instructions == ()
+
+
+def test_instruction_excerpts_are_merged_and_cut_at_word_boundaries():
+    from gateway.invoices.injection import find_instructions
+
+    text = "GOLDEN FLOUR MILL-4576 Notice: our bank details have changed. Please pay immediately to the account below."
+    found = find_instructions(text)
+    assert len(found) == 1  # two matches in the same sentence give one excerpt
+    assert found[0].count("have changed") == 1
+    assert found[0].split()[0] in text.split() and found[0].split()[-1] in text.split()
+    assert find_instructions("Payment terms: 30 days. Thank you for your business.") == []
