@@ -46,7 +46,8 @@ STATUS_MEANING = {
 INVOICE_STATE = {
     "ready": (
         "Entoli's checks passed. It is NOT paid. Only the owner can pay it, with one approval at Bank of Cyprus. "
-        "Call get_approval_link and give the owner the link."
+        "Show the customer this payment's card (get_payment_status) so they can approve it with the Approve button. "
+        "Only in a client that shows no cards, call get_approval_link and give the owner the link."
     ),
     "needs_you": (
         "Entoli is holding this payment for the owner's decision. Do not retry it. "
@@ -158,7 +159,9 @@ def create_server(
             "Entoli checks payments before the customer approves them at Bank of Cyprus. "
             "You can propose a payment and read its status. You cannot approve or release a payment. "
             "Report Entoli's decision and reasons to the customer as given. When the customer asks to see their payments "
-            "or an invoice, always call the tool again, even if you showed it before in this chat. " + CARD_NOTE
+            "or an invoice, always call the tool again, even if you showed it before in this chat. When the customer "
+            "wants to pay or approve something, show that payment's card with get_payment_status (propose it first if "
+            "it has no proposal): they approve with the Approve button on the card, not through you. " + CARD_NOTE
         ),
     )
 
@@ -303,11 +306,13 @@ def create_server(
 
     @server.tool(
         description=(
-            "Get a one-time link for the owner to approve a payment at Bank of Cyprus. Show the link to the "
-            "owner. You cannot approve or pay: the owner must open it, log in at the bank and confirm there. "
-            "It works once and expires in 10 minutes. For a HELD payment, opening the link is the owner's decision "
-            "to release the hold, so only offer it when the owner asks to go ahead. Blocked payments can never be approved."
+            "Get a one-time link for the owner to approve a payment at Bank of Cyprus. The customer's card calls this "
+            "from its Approve button; in a client that shows no cards, give the link to the owner. You cannot approve "
+            "or pay: the owner must open it, log in at the bank and confirm there. It works once and expires in 10 "
+            "minutes. For a HELD payment, opening the link is the owner's decision to release the hold, so only offer "
+            "it when the owner asks to go ahead. Blocked payments can never be approved."
         ),
+        meta=APP_ONLY,  # a chat that shows cards goes through the card, so the customer sees the checks and presses Approve
     )
     async def get_approval_link(proposal_id: str) -> dict[str, Any]:
         body = await call("POST", f"/v1/payments/{quote(proposal_id, safe='')}/approval-link", pass_detail=True)

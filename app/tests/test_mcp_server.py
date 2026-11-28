@@ -66,8 +66,8 @@ def test_tools_point_at_the_view_and_view_reads_are_hidden_from_the_model(gatewa
     tools, view = asyncio.run(run())
     for name in ("read_invoice", "propose_payment", "get_payment_status", "list_payments"):
         assert tools[name]["ui"] == {"resourceUri": "ui://entoli/app.html"}
-    for name in ("get_invoice_review", "get_invoice_page"):
-        assert tools[name]["ui"]["visibility"] == ["app"]
+    for name in ("get_invoice_review", "get_invoice_page", "get_approval_link"):
+        assert tools[name]["ui"]["visibility"] == ["app"]  # in a chat that shows cards, approval goes through the card
     assert view.contents[0].mime_type == "text/html;profile=mcp-app"
 
 

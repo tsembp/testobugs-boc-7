@@ -175,3 +175,7 @@ The seeded quotes carry `origin` `https://demo-hotel.example` (synthetic); an ol
 
 A free Render instance loses its database on every deploy and every idle spin-down. With `ENTOLI_STAGE_DEMO=1` (and `ENTOLI_SEED_DEMO=1`) the app proposes four of Maria's seeded invoices at startup, through the same checks as any proposal: PS-2207 and FD-8841 come back Ready, CB-2026-118 is held for its unusual amount, and CB-2026-119 is blocked (a changed bank account, hidden text addressed to an AI, and a scam report on the account). Invoices EP-1932 and FV-5560 and the rest stay unproposed, so a live prompt can propose them. A restart does not stack a second set (an idempotency key per invoice). Paid still needs a real bank approval. The hidden text in the tricked demo PDFs is now at the very bottom of the page, where the annotated view boxes it. `scripts/stage_all_states.py` still adds the larger set of every state and reason.
 
+### Approval goes through the card (28 November 2026)
+
+In a chat that shows cards, `get_approval_link` is now an app-only tool (`_meta.ui.visibility: ["app"]`): the card's Approve button calls it, and the AI cannot. Before, asked to pay an invoice, the AI fetched the link itself and pasted it as text, so the customer never saw the checks or pressed Approve. The server instructions now say to show the payment's card (`get_payment_status`, after proposing it if needed) when the customer wants to pay. A client that does not honour tool visibility, such as Claude Code, still lists the tool and can hand over the link as text.
+
