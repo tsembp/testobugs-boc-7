@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import html
@@ -5,6 +6,7 @@ import re
 import secrets
 import sqlite3
 import time
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -14,6 +16,7 @@ from gateway.auth import Actor, require_owner
 from gateway.boc.approvable import Approvable
 from gateway.boc.attempts import AttemptConflict
 from gateway.boc.client import BocError
+from gateway.fmt import eur
 
 router = APIRouter()
 BROWSER_COOKIE = "entoli_approval_session"
@@ -132,17 +135,88 @@ def _begin_bank_approval(request: Request, response: Response, proposal_id: str,
     return {"payment_status": "AWAITING_BANK_APPROVAL", "approval_url": started.approval_url}
 
 
-PAGE = (
-    "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<title>Entoli</title>{refresh}<body style=\"font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;"
-    "padding:0 1rem;color:#171717\"><h1 style='font-weight:500;font-size:1.5rem'>{title}</h1><p>{body}</p>"
-)
+STATIC = Path(__file__).resolve().parent.parent / "web" / "static"
+
+
+def _inline(name: str) -> str:
+    try:
+        return "data:image/png;base64," + base64.b64encode((STATIC / name).read_bytes()).decode()
+    except OSError:
+        return ""
+
+
+PAGE_CSS = """
+:root{color-scheme:light dark;--bg:#f5f7fc;--card:#fff;--ink:#0c1424;--ink2:#414d62;--ink3:#626e83;--line:rgba(12,20,36,.10);--raised:#f0f3fb;--brand:#2b4eff;--ok:#254596;--ok-bg:#e8edfc;--warn:#a86411;--warn-bg:#fbefd9;--bad:#b23a2a;--bad-bg:#fbe7e2}
+@media (prefers-color-scheme:dark){:root{--bg:#161719;--card:#1f2023;--ink:#ececec;--ink2:#b8bcc6;--ink3:#8e95a3;--line:rgba(255,255,255,.10);--raised:#2a2c30;--brand:#6f89ff;--ok:#9db4ff;--ok-bg:rgba(80,120,255,.18);--warn:#f0b060;--warn-bg:rgba(201,121,26,.22);--bad:#ff8d7b;--bad-bg:rgba(178,58,42,.25)}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);color:var(--ink);font:500 16px/1.5 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main{width:min(440px,100%);background:var(--card);border:1px solid var(--line);border-radius:24px;padding:28px 28px 24px;box-shadow:0 1px 2px rgba(12,20,36,.06),0 24px 60px -28px rgba(12,20,36,.45);text-align:center;animation:rise .45s cubic-bezier(.22,1,.36,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.logo{height:26px;display:block;margin:0 auto 26px}.logo.dark{display:none}@media (prefers-color-scheme:dark){.logo.dark{display:block}.logo.light{display:none}}
+.badge{width:76px;height:76px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;background:var(--ok-bg);color:var(--ok)}
+.badge.problem{background:var(--warn-bg);color:var(--warn)}.badge.bad{background:var(--bad-bg);color:var(--bad)}
+.badge svg{width:38px;height:38px;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.badge .tick{stroke-dasharray:34;stroke-dashoffset:34;animation:draw .6s .25s cubic-bezier(.22,1,.36,1) forwards}@keyframes draw{to{stroke-dashoffset:0}}
+.spin{width:34px;height:34px;border-radius:50%;border:3.5px solid currentColor;border-right-color:transparent;animation:turn .9s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
+h1{margin:0 0 6px;font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-.02em}
+.lede{margin:0 0 4px;color:var(--ink2);font-size:15.5px}.amount{font-size:34px;font-weight:800;letter-spacing:-.02em;margin:10px 0 0;font-variant-numeric:tabular-nums}
+.to{margin:2px 0 0;color:var(--ink2);font-size:14.5px}
+.receipt{margin:22px 0 0;padding:14px 16px;border-radius:16px;background:var(--raised);text-align:left}
+.receipt small{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--ink3);font-weight:700;font-size:12.5px}
+.receipt small img{height:18px;width:auto;border-radius:3px;background:#fff;padding:2px 6px}
+.ref{display:flex;align-items:center;gap:10px;margin-top:8px}.ref code{flex:1;font:500 13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+button{font:inherit;font-weight:700;font-size:13.5px;height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink3)}button.primary{height:46px;width:100%;margin-top:20px;font-size:15px;background:var(--brand);border-color:var(--brand);color:#fff}
+.after{margin:16px 0 0;color:var(--ink3);font-size:13.5px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.badge .tick{stroke-dashoffset:0}}
+"""
+
+PAGE_ICON = {
+    "ok": '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="tick" d="M5 12.5l4.2 4.2L19 7"/></svg>',
+    "problem": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v6.5M12 17.2v.1"/></svg>',
+    "bad": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+    "wait": '<div class="spin" aria-hidden="true"></div>',
+}
 VIA_LINK_COOKIE = "entoli_via_link"
 
 
-def _page(title: str, body: str, status: int = 200, refresh: bool = False) -> HTMLResponse:
-    meta = "<meta http-equiv=refresh content=2>" if refresh else ""
-    return HTMLResponse(PAGE.format(title=html.escape(title), body=html.escape(body), refresh=meta), status_code=status)
+def _page(title: str, body: str, status: int = 200, refresh: bool = False, *, kind: str = "problem",
+          headline: str | None = None, to: str | None = None, reference: str | None = None,
+          closing: str | None = None) -> HTMLResponse:
+    """The page the owner lands on from the AI's link: one calm screen that says what happened."""
+    esc = html.escape
+    ink, light = _inline("entoli-wordmark-ink.png"), _inline("entoli-wordmark-light.png")
+    bank = _inline("boc-logo.png")
+    logo = (f'<img class="logo light" src="{ink}" alt="Entoli"><img class="logo dark" src="{light}" alt="">' if ink else "")
+    receipt = ""
+    if reference:
+        receipt = (
+            f'<div class="receipt"><small><span>Bank reference</span>'
+            f'{f"""<img src="{bank}" alt="Bank of Cyprus">""" if bank else ""}</small>'
+            f'<div class="ref"><code id="ref">{esc(reference)}</code>'
+            '<button type="button" id="copy">Copy</button></div></div>'
+        )
+    script = (
+        "<script>copy.onclick=()=>navigator.clipboard.writeText(ref.textContent).then(()=>{copy.textContent='Copied';"
+        "setTimeout(()=>copy.textContent='Copy',1600)});"
+        "done.onclick=()=>{window.close();done.textContent='You can close this tab now'}</script>"
+        if reference else "<script>done.onclick=()=>{window.close();done.textContent='You can close this tab now'}</script>"
+    )
+    page = (
+        "<!doctype html><html lang=en><meta charset=utf-8>"
+        "<meta name=viewport content='width=device-width,initial-scale=1'><title>Entoli</title>"
+        + ("<meta http-equiv=refresh content=2>" if refresh else "")
+        + "<link rel=preconnect href=https://fonts.googleapis.com>"
+        "<link rel=stylesheet href='https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap'>"
+        f"<style>{PAGE_CSS}</style><body><main>{logo}"
+        f'<div class="badge {"" if kind == "ok" or kind == "wait" else kind}">{PAGE_ICON["ok" if kind == "ok" else kind]}</div>'
+        f"<h1>{esc(headline or title)}</h1><p class=lede>{esc(body)}</p>"
+        + (f'<p class="to">{esc(to)}</p>' if to else "")
+        + receipt
+        + ("" if refresh else '<button class="primary" type="button" id="done">Close this tab</button>')
+        + (f'<p class="after">{esc(closing)}</p>' if closing else "")
+        + "</main>" + ("" if refresh else script)
+    )
+    return HTMLResponse(page, status_code=status)
 
 
 @router.get("/approve/{token}", include_in_schema=False)
@@ -173,14 +247,26 @@ def bank_done(proposal_id: str, request: Request):
         return _page("Not found", "This payment result is not available to this browser.", 404)
     status = result["payment_status"]
     if status == "COMPLETED":
-        return _page("Payment completed", f"Bank reference {result.get('bank_reference', '')}. "
-                     "You can close this tab and ask Claude whether it went through.")
+        return _page("Payment completed", "Your bank confirmed the transfer.", kind="ok", headline="Payment completed",
+                     reference=result.get("bank_reference"), closing="Back in Claude, the payment card updates by itself.",
+                     to=_paid_line(request, proposal_id, browser))
     if status in ("INITIATING", "AWAITING_BANK_APPROVAL", "EXECUTING"):
-        return _page("Waiting for the bank", "This page refreshes by itself.", refresh=True)
+        return _page("Waiting for the bank", "This page refreshes by itself.", kind="wait", refresh=True)
     if status == "NEEDS_RECONCILIATION":
-        return _page("The bank did not confirm the payment",
-                     "Do not pay again until it has been checked.")
-    return _page("Not paid", "The payment did not go through, and nothing was paid.")
+        return _page("The bank did not confirm the payment", "Do not pay again until it has been checked.",
+                     kind="problem", closing="Tell the team. They will check it with the bank.")
+    return _page("Not paid", "The payment did not go through, and nothing was paid.", kind="bad",
+                 closing="You can ask Claude for a new approval link.")
+
+
+def _paid_line(request: Request, proposal_id: str, browser: str) -> str | None:
+    """'EUR 580.00 to Pastry Supplies Cyprus', when the payment belongs to an invoice."""
+    attempt = request.app.state.attempts.browser_attempt(proposal_id, _digest(browser))
+    view = attempt and request.app.state.invoice_guard.get_for_actor(attempt.owner_id, proposal_id, None)
+    review = view and view.get("review")
+    if not review:
+        return None
+    return f"{eur(review['amount_minor'])} to {review['supplier_name']} · {review['invoice_no']}"
 
 
 @router.get("/v1/bank/callback", include_in_schema=False)

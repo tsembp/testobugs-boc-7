@@ -61,7 +61,7 @@ export type PaymentsList = {
 };
 
 export type ToolData =
-  | { view: "invoices"; invoices: Invoice[] }
+  | { view: "invoices"; invoices: Invoice[]; filter?: { status: "all" | "open" | "paid"; supplier: string | null }; total?: number }
   | { view: "payments"; list: PaymentsList }
   | { view: "payment"; payment: Payment }
   | { view: "invoice"; invoice: Invoice }

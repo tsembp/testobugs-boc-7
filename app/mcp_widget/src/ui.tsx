@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { App } from "@modelcontextprotocol/ext-apps";
-import wordmark from "./assets/entoli-wordmark.png";
+import wordmarkInk from "./assets/entoli-wordmark-ink.png";
+import wordmarkLight from "./assets/entoli-wordmark-light.png";
 import type { PaymentState } from "./types";
 
 export const HostContext = createContext<App | null>(null);
@@ -19,15 +20,8 @@ export function payload(result: { structuredContent?: unknown; content?: { type:
 export function Logo() {
   return (
     <>
-      {/* The supplied wordmark has a pale background. The owner app removes it with this same filter. */}
-      <svg width="0" height="0" aria-hidden focusable="false" style={{ position: "absolute" }}>
-        <filter id="entoli-wordmark-alpha" colorInterpolationFilters="sRGB">
-          <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1 0 0 0 1" />
-          <feComponentTransfer result="ink-mask"><feFuncA type="linear" slope="1.4" intercept="-0.12" /></feComponentTransfer>
-          <feComposite in="SourceGraphic" in2="ink-mask" operator="in" />
-        </filter>
-      </svg>
-      <img className="wordmark" src={wordmark} alt="Entoli" />
+      <img className="wordmark on-light" src={wordmarkInk} alt="Entoli" />
+      <img className="wordmark on-dark" src={wordmarkLight} alt="" aria-hidden />
     </>
   );
 }

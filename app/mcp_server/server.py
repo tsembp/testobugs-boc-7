@@ -11,7 +11,7 @@ import hashlib
 import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 import httpx
@@ -72,6 +72,13 @@ UI_FALLBACK = "<!doctype html><meta charset=utf-8><p style='font:14px system-ui'
 SHOWS_VIEW = {"ui": {"resourceUri": UI_URI}, "ui/resourceUri": UI_URI}
 APP_ONLY = {"ui": {"resourceUri": UI_URI, "visibility": ["app"]}}
 
+# The customer sees every result as an interactive card that already holds the details. Without this nudge the AI
+# repeats the whole card as a table underneath it.
+CARD_NOTE = (
+    "The customer already sees this in an interactive card with every detail. Do not repeat the card's contents "
+    "or build a table. Reply in one or two short sentences: what matters and what to do next."
+)
+
 HTTP_ERRORS = {
     401: "The agent credential was rejected or switched off. Check ENTOLI_AGENT_TOKEN and the AI connection in Entoli.",
     403: "This action needs an agent credential.",
@@ -91,7 +98,7 @@ def _explain_invoice(body: dict[str, Any]) -> dict[str, Any]:
     if body.get("bank_reference"):
         parts.append(f"Bank reference: {body['bank_reference']}.")
     out["explanation"] = " ".join(parts)
-    out["next_step"] = INVOICE_STATE.get(body.get("state"), "Check the status again later.")
+    out["next_step"] = INVOICE_STATE.get(body.get("state"), "Check the status again later.") + " " + CARD_NOTE
     return out
 
 
@@ -141,7 +148,7 @@ def create_server(
         instructions=(
             "Entoli checks payments before the customer approves them at Bank of Cyprus. "
             "You can propose a payment and read its status. You cannot approve or release a payment. "
-            "Report Entoli's decision and reasons to the customer as given."
+            "Report Entoli's decision and reasons to the customer as given. " + CARD_NOTE
         ),
     )
 
@@ -186,13 +193,22 @@ def create_server(
 
     @server.tool(
         description=(
-            "List the business's invoices with their supplier, number, amount and status. "
-            "Use read_invoice for the full text of one."
+            "List the business's invoices with their supplier, number, amount and status. Filter with status: "
+            "'open' for invoices not yet paid, 'paid' for paid ones, 'all' for everything (the default). Pass "
+            "supplier to keep one supplier's invoices. Use read_invoice for the details of one."
         ),
         meta=SHOWS_VIEW,
     )
-    async def list_invoices() -> dict[str, Any]:
-        return await call("GET", "/v1/invoices")
+    async def list_invoices(status: Literal["all", "open", "paid"] = "all", supplier: str | None = None) -> dict[str, Any]:
+        body = await call("GET", "/v1/invoices")
+        invoices = body["invoices"]
+        shown = [
+            invoice for invoice in invoices
+            if (status == "all" or (invoice["status"] == "paid") == (status == "paid"))
+            and (not supplier or supplier.strip().lower() in invoice["supplier_name"].lower())
+        ]
+        return {**body, "invoices": shown, "filter": {"status": status, "supplier": supplier or None},
+                "total_invoices": len(invoices), "note": CARD_NOTE}
 
     @server.tool(
         description=(
@@ -204,6 +220,7 @@ def create_server(
     )
     async def read_invoice(invoice_id: str) -> dict[str, Any]:
         body = await call("GET", f"/v1/invoices/{quote(invoice_id, safe='')}")
+        body["note"] = CARD_NOTE
         flags = [name for name, key in (("hidden text written to trick an AI", "has_hidden_text"),
                                        ("text that gives instructions or says bank details changed", "has_instruction_like_text"),
                                        ("very small or faint text", "has_faint_text"),
@@ -300,7 +317,7 @@ def create_server(
     )
     async def list_payments() -> dict[str, Any]:
         body = await call("GET", "/v1/payments")
-        return {**body, "payments": [owner_link(payment) for payment in body.get("payments", [])]}
+        return {**body, "payments": [owner_link(payment) for payment in body.get("payments", [])], "note": CARD_NOTE}
 
     @server.tool(
         description="For the Entoli view only: the evidence behind an invoice, with the findings to mark on its pages.",

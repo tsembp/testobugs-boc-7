@@ -285,3 +285,16 @@ def test_the_tool_list_has_a_link_tool_but_nothing_that_approves_or_pays(gateway
     names = asyncio.run(run())
     assert "get_approval_link" in names
     assert not any(word in name for name in names for word in ("approve_payment", "pay_", "execute", "release", "decision"))
+
+
+def test_list_invoices_can_keep_only_open_or_paid_invoices_or_one_supplier(business):
+    app, tokens = business
+    maria = tokens["maria"]
+    everything = call(app, "list_invoices", {}, token=maria).structured_content
+    open_only = call(app, "list_invoices", {"status": "open"}, token=maria).structured_content
+    assert len(everything["invoices"]) == 6 == everything["total_invoices"]
+    assert open_only["total_invoices"] == 6 and open_only["filter"]["status"] == "open"
+    assert all(i["status"] != "paid" for i in open_only["invoices"]) and len(open_only["invoices"]) == 6
+    one = call(app, "list_invoices", {"supplier": "coffee"}, token=maria).structured_content["invoices"]
+    assert {i["invoice_no"] for i in one} == {"CB-2026-118", "CB-2026-119"}
+    assert "Do not repeat the card" in everything["note"]

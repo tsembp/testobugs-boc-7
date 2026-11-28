@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import bocLogo from "./assets/boc-logo.png";
 import { Evidence } from "./Evidence";
-import type { Invoice, Payment, PaymentState, PaymentsList } from "./types";
+import type { Invoice, Payment, PaymentState, PaymentsList, ToolData } from "./types";
+
+type ToolDataInvoices = Extract<ToolData, { view: "invoices" }>;
 import { Avatar, Logo, Pill, STATE_LABEL, eur, payload, useHost } from "./ui";
 
 const FINAL: PaymentState[] = ["paid", "failed", "rejected", "reconcile"];
@@ -184,15 +186,21 @@ export function PaymentsView({ list }: { list: PaymentsList }) {
   );
 }
 
-export function InvoicesView({ invoices }: { invoices: Invoice[] }) {
+export function InvoicesView({ invoices, filter, total }: { invoices: Invoice[]; filter?: ToolDataInvoices["filter"]; total?: number }) {
   const [open, setOpen] = useState<Invoice | null>(null);
   if (open) return <InvoiceDetail invoice={open} onBack={() => setOpen(null)} />;
-  const due = invoices.filter((invoice) => invoice.status !== "paid").reduce((sum, invoice) => sum + invoice.amount_minor, 0);
+  const sum = invoices.reduce((acc, invoice) => acc + invoice.amount_minor, 0);
+  const status = filter?.status ?? "all";
+  const title = filter?.supplier ? `${filter.supplier.charAt(0).toUpperCase()}${filter.supplier.slice(1)} invoices` : status === "open" ? "Open invoices" : status === "paid" ? "Paid invoices" : "Invoices";
+  const unpaid = invoices.filter((invoice) => invoice.status !== "paid").reduce((acc, invoice) => acc + invoice.amount_minor, 0);
+  const figure = status === "paid" ? `${eur(sum)} paid` : status === "open" ? `${eur(sum)} to pay` : `${eur(unpaid)} outstanding`;
+  const rest = total !== undefined && total > invoices.length ? ` · ${total} in all` : "";
   return (
     <section className="sheet" aria-label="Invoices">
       <div className="head"><Logo /></div>
-      <h2 className="title">Invoices</h2>
-      <p className="subtitle mono">{invoices.length} invoices · {eur(due)} outstanding</p>
+      <h2 className="title">{title}</h2>
+      <p className="subtitle mono">{invoices.length} {invoices.length === 1 ? "invoice" : "invoices"} · {figure}{rest}</p>
+      {invoices.length === 0 && <p className="muted">Nothing matches.</p>}
       <div className="ledger">
         {invoices.map((invoice) => (
           <button key={invoice.invoice_id} className={`row ${invoice.has_hidden_text ? "e-blocked" : ""}`} onClick={() => setOpen(invoice)}>

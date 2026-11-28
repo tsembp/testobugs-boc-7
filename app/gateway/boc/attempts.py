@@ -184,6 +184,10 @@ class AttemptRepository:
                 (status, bank_reference, result_code, proposal_id, previous_status),
             )
 
+    def browser_attempt(self, proposal_id: str, browser_hash: str) -> "Attempt | None":
+        with self._connection() as db:
+            return self._find(db, "proposal_id = ? AND browser_hash = ?", (proposal_id, browser_hash))
+
     def browser_result(self, proposal_id: str, browser_hash: str) -> dict | None:
         with self._connection() as db:
             attempt = self._find(db, "proposal_id = ? AND browser_hash = ?", (proposal_id, browser_hash))

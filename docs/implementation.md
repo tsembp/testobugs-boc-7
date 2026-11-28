@@ -130,3 +130,11 @@ On 28 November 2026 the connector gained an inline view for hosts that render MC
 - **Evidence.** 157 tests pass on Python 3.13 after merging the chat-first approval work from `origin/main`. The view was driven in headless Chromium inside a hand-written test host that speaks the MCP Apps `postMessage` protocol, against the real gateway and MCP tools with synthetic Maria's Café data: block, hold, payments and invoice list, row-to-detail, tick then Approve (opened the owner link), Cancel (sent a message), and a 390 px wide layout. This is NOT Claude's host. Whether claude.ai renders it, and whether its content security policy allows the inline images, is untested.
 - **Not done.** Greek copy in the view. Live approval from a phone: the BoC redirect URI registered for the sandbox app is `http://localhost:8000/v1/bank/callback`, so the bank step only completes from localhost until the Render address is registered and `BOC_REDIRECT_URI` is set there.
 - **New dev dependencies (approved by the user).** `@modelcontextprotocol/ext-apps`, `react`, `react-dom`, `vite`, `@vitejs/plugin-react`, `vite-plugin-singlefile`, `tailwindcss`, `@tailwindcss/vite`, `typescript` (all MIT or Apache-2.0) and `@fontsource-variable/manrope` (SIL OFL 1.1, bundled into the file).
+
+### Polish after the first live test in claude.ai (28 November 2026)
+
+- The view follows Claude's theme (dark or light), has no frame or rounded corners, and uses two clean transparent wordmark files (`entoli-wordmark-ink.png`, `entoli-wordmark-light.png`) instead of a filter.
+- `list_invoices` takes `status` (`all`, `open`, `paid`) and `supplier`, and returns `filter` and `total_invoices`, so "open invoices" no longer shows paid ones. Tool results and the server instructions tell the AI not to repeat the card, to keep its reply to one or two sentences.
+- The page the owner lands on after the bank (`/v1/bank/done/{id}`) is a branded screen with a tick, the amount and supplier, the bank reference with a copy button, and light and dark modes.
+- 158 tests pass. Checked in headless Chromium in a test host; claude.ai's own dark theme was seen by the user before this change only in its first form.
+
