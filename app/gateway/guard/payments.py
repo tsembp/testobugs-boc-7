@@ -12,7 +12,7 @@ from fastapi import HTTPException
 
 from gateway.activity import ActivityLog
 from gateway.boc.approvable import Approvable
-from gateway.boc.attempts import AttemptRepository
+from gateway.boc.attempts import AttemptRepository, is_abandoned
 from gateway.db import now_iso, session
 from gateway.fmt import eur, mask
 from gateway.guard.checks import Context, InvoiceFacts, KnownSupplier, classify_invoice
@@ -399,7 +399,8 @@ class InvoiceGuard:
         row = self._row(owner_id, proposal_id)  # any proposal of this business: the owner still has to open the link
         if row is None:
             raise HTTPException(404, "Payment not found.")
-        if self.attempts.status_for(proposal_id)["payment_status"] != "NOT_STARTED":
+        status = self.attempts.status_for(proposal_id)
+        if status["payment_status"] != "NOT_STARTED" and not is_abandoned(status):
             raise HTTPException(409, "This payment has already been started or paid.")
         if row["decision"] == "BLOCK":
             raise HTTPException(409, "A blocked payment can never be approved.")

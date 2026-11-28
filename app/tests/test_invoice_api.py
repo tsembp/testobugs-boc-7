@@ -872,3 +872,41 @@ def test_staging_at_startup_gives_two_ready_one_held_one_blocked_and_is_safe_to_
     assert {r["code"] for r in blocked["reasons"]} >= {"HIDDEN_INSTRUCTIONS", "BANK_ACCOUNT_CHANGED"}
     assert create_app(db_path=tmp_path / "off.sqlite3", owner_tokens=TOKENS, seed_demo=True, flag_secret=b"s"
                       ).state.invoice_guard.list_for("maria", None)["payments"] == []  # off unless asked
+
+
+def test_closing_the_bank_window_does_not_strand_the_payment(world):
+    ai, _ = world.agent()
+    proposed, link = make_link(world, ai)
+    pid = proposed["proposal_id"]
+    opened = world.client.get("/approve/" + link.json()["url"].rsplit("/", 1)[1], follow_redirects=False)
+    assert opened.status_code == 303 and len(world.bank.started) == 1  # the bank page opened; the window is then closed
+
+    # Asking again used to fail with "already started or paid". Now the unfinished attempt is taken over with a fresh
+    # bank request (the browser cookie is scoped to /v1, so an /approve link always looks like a new start).
+    again = world.client.post(f"/v1/payments/{pid}/approval-link", headers=ai)
+    assert again.status_code == 200
+    resumed = world.client.get("/approve/" + again.json()["url"].rsplit("/", 1)[1], follow_redirects=False)
+    assert resumed.status_code == 303 and resumed.headers["location"] != opened.headers["location"]
+    assert len(world.bank.started) == 2
+
+    # Another browser or device does the same.
+    other = TestClient(world.app, base_url="http://localhost:8000")
+    third = world.client.post(f"/v1/payments/{pid}/approval-link", headers=ai)
+    taken = other.get("/approve/" + third.json()["url"].rsplit("/", 1)[1], follow_redirects=False)
+    assert taken.status_code == 303 and len(world.bank.started) == 3
+
+    # The person cancels at the bank: the attempt failed, and they can try again.
+    state = parse_qs(urlsplit(taken.headers["location"]).query)["state"][0]
+    other.get("/v1/bank/callback", params={"state": state, "error": "access_denied"}, follow_redirects=False)
+    assert world.view(MARIA, pid)["state"] == "failed"
+    retry = world.client.post(f"/v1/payments/{pid}/approval-link", headers=ai)
+    assert retry.status_code == 200
+    final = other.get("/approve/" + retry.json()["url"].rsplit("/", 1)[1], follow_redirects=False)
+    assert final.status_code == 303 and len(world.bank.started) == 4
+
+    # Once the bank has confirmed it, there is no way back.
+    state = parse_qs(urlsplit(final.headers["location"]).query)["state"][0]
+    other.get("/v1/bank/callback", params={"state": state, "code": "x"}, follow_redirects=False)
+    assert world.view(MARIA, pid)["state"] == "paid"
+    done = world.client.post(f"/v1/payments/{pid}/approval-link", headers=ai)
+    assert done.status_code == 409 and "already been started or paid" in done.json()["detail"]

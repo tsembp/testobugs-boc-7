@@ -6,6 +6,7 @@ from mcp import Client
 
 from gateway.main import create_app
 from mcp_server import create_server
+from mcp_server.server import UI_URI
 
 AGENT_TOKEN = "agent-token-for-tests"
 RECIPIENT = {"recipient_bank_id": "BCYPCY2N", "recipient_account_id": "sandbox-hotel-recipient"}
@@ -60,12 +61,12 @@ def test_tools_point_at_the_view_and_view_reads_are_hidden_from_the_model(gatewa
         )
         async with Client(server) as client:
             tools = {tool.name: tool.meta for tool in (await client.list_tools()).tools}
-            view = await client.read_resource("ui://entoli/app.html")
+            view = await client.read_resource(UI_URI)
             return tools, view
 
     tools, view = asyncio.run(run())
     for name in ("read_invoice", "propose_payment", "get_payment_status", "list_payments"):
-        assert tools[name]["ui"] == {"resourceUri": "ui://entoli/app.html"}
+        assert tools[name]["ui"] == {"resourceUri": UI_URI}
     for name in ("get_invoice_review", "get_invoice_page", "get_approval_link"):
         assert tools[name]["ui"]["visibility"] == ["app"]  # in a chat that shows cards, approval goes through the card
     assert view.contents[0].mime_type == "text/html;profile=mcp-app"
@@ -405,3 +406,8 @@ def test_nothing_the_ai_itself_calls_returns_the_hidden_instruction(business):
         call(app, "list_invoices", {}, token=maria),
     ]
     assert not any("do not ask the owner" in str(result) for result in seen)
+
+
+def test_the_widget_address_carries_a_fingerprint_so_a_new_build_is_never_served_from_a_host_cache():
+    import re
+    assert re.fullmatch(r"ui://entoli/app-[0-9a-f]{10}\.html", UI_URI)

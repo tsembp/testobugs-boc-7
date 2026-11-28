@@ -5,6 +5,8 @@ import type { Invoice, Payment, PaymentState, PaymentsList, Review } from "./typ
 import { useCallback } from "react";
 import { Logo, Pill, STATE_LABEL, eur, payload, useHost } from "./ui";
 
+// A bank approval that was never finished (nothing executed), so starting again is safe. Matches the server.
+const RESTARTABLE = ["APPROVAL_EXPIRED", "APPROVAL_CANCELLED", "BANK_BAD_STATE"];
 const FINAL: PaymentState[] = ["paid", "failed", "rejected", "reconcile"];
 
 const HEADLINE: Record<PaymentState, string> = {
@@ -44,7 +46,9 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
   const state = stateOf(payment);
   const review = payment.review;
   // A held invoice can be released by its owner. A held purchase cannot: the agent has to bring a corrected quote.
-  const canRelease = state === "ready" || (state === "needs_you" && Boolean(payment.invoice_id));
+  // Someone who closed the bank window can carry on: while the bank is still waiting, or after it was cancelled or timed out.
+  const canResume = state === "in_progress" || (state === "failed" && RESTARTABLE.includes(payment.failure_code ?? ""));
+  const canRelease = state === "ready" || (state === "needs_you" && Boolean(payment.invoice_id)) || canResume;
   const decidable = canRelease && phase === "idle";
 
   useEffect(() => setPayment(first), [first]);
@@ -135,12 +139,13 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
 
       {decidable && !confirming && (
         <div className="actions">
-          <label className="check"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked the details</label>
-          <button className={`btn ${checked ? "primary" : ""}`} disabled={!checked}
+          {!canResume && <label className="check"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked the details</label>}
+          <button className={`btn ${checked || canResume ? "primary" : ""}`} disabled={!checked && !canResume}
             onClick={approve} aria-label="Approve at Bank of Cyprus">
-            Approve at <span className="boc-chip"><img src={bocLogo} alt="Bank of Cyprus" /></span>
+            {canResume ? (state === "failed" ? "Try again at " : "Continue at ") : "Approve at "}
+            <span className="boc-chip"><img src={bocLogo} alt="Bank of Cyprus" /></span>
           </button>
-          {payment.invoice_id && <button className="btn" onClick={() => setConfirming(true)}>Cancel</button>}
+          {payment.invoice_id && !canResume && <button className="btn" onClick={() => setConfirming(true)}>Cancel</button>}
         </div>
       )}
       {state === "needs_you" && !payment.invoice_id && phase === "idle" && <p className="note">Ask your AI to get a corrected quote from the merchant.</p>}
@@ -152,6 +157,9 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
             <button className="btn" onClick={() => setConfirming(false)} disabled={busy}>Keep it</button>
           </div>
         </div>
+      )}
+      {canResume && phase === "idle" && (
+        <p className="note">{state === "failed" ? "The bank approval was cancelled or timed out. Nothing was paid." : "Closed the bank window before finishing? Carry on here."}</p>
       )}
       {problem && <p className="note bad">{problem}</p>}
       {phase === "opened" && !FINAL.includes(state) && <p className="note">Finish at the bank. This updates when it's done. <button className="btn small link" onClick={refresh}>Check now</button></p>}

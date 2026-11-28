@@ -97,7 +97,10 @@ def _begin_bank_approval(request: Request, response: Response, proposal_id: str,
         "reference": f"ENTOLI-{_digest(proposal_id)[:16]}",
     }
     try:
-        existing = attempts.reserve(
+        # A person who closed the bank window can start again: that takes over the unfinished attempt.
+        restarted = attempts.restart(
+            proposal_id=proposal_id, browser_hash=browser_hash, state_hash=_digest(state), expires_at=expiry)
+        existing = None if restarted else attempts.reserve(
             proposal_id=proposal_id, owner_id=owner_id, purchase_id=approvable.purchase_id,
             quote_id=approvable.quote_id, browser_hash=browser_hash, state_hash=_digest(state),
             expires_at=expiry, has_conflict=approvable.has_conflict, **payment,

@@ -41,6 +41,7 @@ const SCENES = [
  {t: 'Blocked', d: 'Hidden text and a changed account.', ...BLOCK},
  {t: 'Waiting for the bank', ...READY, patch: paid({state: 'in_progress', payment_status: 'AWAITING_BANK_APPROVAL', reasons: []})},
  {t: 'Paid', ...READY, patch: paid({state: 'paid', payment_status: 'COMPLETED', bank_reference: BANK, reasons: []})},
+ {t: 'Cancelled at the bank', d: 'Closed or cancelled at the bank: a way back.', ...READY, patch: paid({state: 'failed', payment_status: 'FAILED', failure_code: 'APPROVAL_CANCELLED', reasons: []})},
  {t: 'Not paid', ...READY, patch: paid({state: 'failed', payment_status: 'FAILED', reasons: []})},
  {t: 'Invoice opened', d: 'After View invoice. Blocked one, findings boxed.', ...BLOCK, acts: ['view', 'wait', 'wait']},
  {t: 'Invoice opened, Original', d: 'Toggle back to the untouched page.', ...BLOCK, acts: ['view', 'orig']},
@@ -68,6 +69,12 @@ function mount(scene, frame, log) {
       const id = m.params.arguments.proposal_id, found = shown && (shown.proposal_id === id ? shown : (shown.payments || []).find(p => p.proposal_id === id));
       log.textContent += 'CANCEL ' + id.slice(0, 8) + '\n';
       post({id: m.id, result: {content: [], structuredContent: {...found, state: 'rejected', owner_decision: 'rejected', payment_status: 'NOT_STARTED'}}});
+    }
+    else if (m.method === 'tools/call' && scene.patch && ['get_payment_status', 'list_payments'].includes(m.params.name)) {
+      // A made-up scene must not be overwritten by the live status checks, so these answer with the scene's own data.
+      const id = (m.params.arguments || {}).proposal_id;
+      const found = m.params.name === 'list_payments' ? shown : (shown && (shown.proposal_id === id ? shown : (shown.payments || []).find(p => p.proposal_id === id)));
+      post({id: m.id, result: {content: [], structuredContent: found}});
     }
     else if (m.method === 'tools/call') post({id: m.id, result: await call(m.params.name, m.params.arguments)});
     else if (m.method === 'ui/open-link') { log.textContent += 'OPEN ' + m.params.url.replace(/(approve\/).*/, '$1…') + '\n'; post({id: m.id, result: {}}); }

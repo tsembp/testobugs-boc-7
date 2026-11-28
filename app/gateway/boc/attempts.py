@@ -9,6 +9,17 @@ ACTIVE_SQL = "'INITIATING', 'AWAITING_BANK_APPROVAL', 'EXECUTING', 'COMPLETED', 
 # Both reservation indexes and reads must treat uncertain and completed payments alike.
 
 
+# An approval the person walked away from can be started again: nothing was executed, so no money moved.
+# Anything further along (executing, completed, uncertain) never restarts.
+RESTARTABLE_FAILURES = ("APPROVAL_EXPIRED", "APPROVAL_CANCELLED", "BANK_BAD_STATE")
+
+
+def is_abandoned(status: dict) -> bool:
+    """`status` is an attempt's public status. True when the bank approval was never finished."""
+    return status["payment_status"] == "AWAITING_BANK_APPROVAL" or (
+        status["payment_status"] == "FAILED" and status.get("failure_code") in RESTARTABLE_FAILURES)
+
+
 @dataclass(frozen=True)
 class Attempt:
     proposal_id: str
@@ -132,6 +143,26 @@ class AttemptRepository:
             except sqlite3.IntegrityError:
                 raise AttemptConflict from None
             return None
+
+    def restart(self, *, proposal_id: str, browser_hash: str, state_hash: str, expires_at: float) -> bool:
+        """Take over an abandoned attempt for a new bank approval, unless the same browser can simply carry on with the
+        bank request it already has (the caller reopens that). The old bank request is never executed: it needs our
+        call with a code, and the old state no longer matches."""
+        failures = ", ".join(f"'{code}'" for code in RESTARTABLE_FAILURES)
+        with self._connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            cursor = db.execute(
+                f"""
+                UPDATE bank_attempts
+                SET browser_hash = ?, state_hash = ?, approval_expires_at = ?, payment_status = 'INITIATING',
+                    bank_payment_id = NULL, bank_reference = NULL, bank_result_code = NULL
+                WHERE proposal_id = ? AND (payment_status = 'AWAITING_BANK_APPROVAL'
+                    OR (payment_status = 'FAILED' AND bank_result_code IN ({failures})))
+                  AND NOT (payment_status = 'AWAITING_BANK_APPROVAL' AND browser_hash = ? AND approval_expires_at > ?)
+                """,
+                (browser_hash, state_hash, expires_at, proposal_id, browser_hash, time.time()),
+            )
+            return cursor.rowcount == 1
 
     def awaiting_approval(self, proposal_id: str, payment_id: str) -> None:
         with self._connection() as db:

@@ -24,6 +24,7 @@ export type Payment = {
     hidden_text?: string | null;
   };
   bank_reference?: string;
+  failure_code?: string;
   owner_url?: string;
   created_at?: string;
 };

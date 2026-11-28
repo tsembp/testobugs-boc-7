@@ -66,9 +66,18 @@ INVOICE_STATE = {
 
 # One interactive view serves every tool. Hosts that render MCP Apps show it inline in the chat; hosts that do
 # not simply use the text and structured result. The view can only read, and open the owner's own pages.
-UI_URI = "ui://entoli/app.html"
 UI_MIME = "text/html;profile=mcp-app"
 UI_FILE = Path(__file__).parent / "ui" / "entoli-app.html"
+
+
+def _ui_uri() -> str:
+    """A host may keep a widget it already fetched, keyed by its address. A fingerprint of the file in the address
+    means every new build is a new address, so an old copy is never shown after an update."""
+    fingerprint = hashlib.sha256(UI_FILE.read_bytes()).hexdigest()[:10] if UI_FILE.is_file() else "unbuilt"
+    return f"ui://entoli/app-{fingerprint}.html"
+
+
+UI_URI = _ui_uri()
 UI_FALLBACK = "<!doctype html><meta charset=utf-8><p style='font:14px system-ui'>The Entoli view is not built.</p>"
 SHOWS_VIEW = {"ui": {"resourceUri": UI_URI}, "ui/resourceUri": UI_URI}
 APP_ONLY = {"ui": {"resourceUri": UI_URI, "visibility": ["app"]}}
