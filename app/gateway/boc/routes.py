@@ -96,7 +96,7 @@ def _begin_bank_approval(request: Request, response: Response, proposal_id: str,
         existing = attempts.reserve(
             proposal_id=proposal_id, owner_id=owner_id, purchase_id=approvable.purchase_id,
             quote_id=approvable.quote_id, browser_hash=browser_hash, state_hash=_digest(state),
-            expires_at=expiry, **payment,
+            expires_at=expiry, has_conflict=approvable.has_conflict, **payment,
         )
     except AttemptConflict:
         raise HTTPException(409, "This purchase already has a payment attempt.") from None

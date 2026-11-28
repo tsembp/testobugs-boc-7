@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import re
 import shutil
@@ -7,6 +9,7 @@ from uuid import uuid4
 from gateway.db import now_iso, session
 from gateway.fmt import mask, normalize_account
 from gateway.invoices.pdf import Extracted
+from gateway.suppliers import name_key
 
 UPLOAD_ID = re.compile(r"[0-9a-f]{32}")
 COLUMNS = ("invoice_id, supplier_id, supplier_name, invoice_no, bank_id, account_id, amount_minor, currency, "
@@ -93,6 +96,35 @@ class InvoiceRepository:
                 f"SELECT {COLUMNS} FROM invoices WHERE owner_id = ? ORDER BY created_at DESC, rowid DESC", (owner_id,)
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def supplier_history(self, owner_id: str, invoice: dict, supplier_id: str | None) -> list[dict]:
+        with session(self.db_path) as db:
+            rows = db.execute(
+                """
+                SELECT invoice_id, invoice_no, supplier_id, supplier_name, account_id,
+                       amount_minor, currency, status, created_at
+                FROM invoices
+                WHERE owner_id = ?
+                  AND rowid < (SELECT rowid FROM invoices WHERE owner_id = ? AND invoice_id = ?)
+                  AND (supplier_id = ? OR supplier_id IS NULL OR ? IS NULL)
+                ORDER BY rowid DESC
+                """,
+                (owner_id, owner_id, invoice["invoice_id"], supplier_id, supplier_id),
+            )
+            history = []
+            expected_name = name_key(invoice["supplier_name"])
+            for row in rows:
+                if row["supplier_id"] != supplier_id or supplier_id is None:
+                    if name_key(row["supplier_name"]) != expected_name:
+                        continue
+                history.append({
+                    "invoice_id": row["invoice_id"], "invoice_no": row["invoice_no"],
+                    "masked_account": mask(row["account_id"]), "amount_minor": row["amount_minor"],
+                    "currency": row["currency"], "status": row["status"], "created_at": row["created_at"],
+                })
+                if len(history) == 5:
+                    break
+        return history
 
     def update_unpaid(self, owner_id: str, invoice_id: str, *, supplier_id: str | None, supplier_name: str,
                       invoice_no: str, bank_id: str, account_id: str, amount_minor: int) -> bool:

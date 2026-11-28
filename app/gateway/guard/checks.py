@@ -27,6 +27,7 @@ class InvoiceFacts:
     faint_text: str = ""
     visible_instructions: tuple[str, ...] = ()
     active_content: bool = False
+    has_suspicious_text: bool = False
 
 
 @dataclass(frozen=True)
@@ -42,13 +43,17 @@ class Context:
     supplier: KnownSupplier | None = None
     scam: ScamStatus = field(default_factory=ScamStatus)
     duplicate_invoice: bool = False
+    confirmed_duplicate: bool = False
     agent_limit_minor: int | None = None
 
 
 # Display order, also the order reasons are returned in.
-BLOCK_CODES = ("SCAM_REPORTED", "BANK_ACCOUNT_CHANGED", "HIDDEN_INSTRUCTIONS", "DOESNT_MATCH_INVOICE")
+BLOCK_CODES = (
+    "CONFIRMED_DUPLICATE_INVOICE", "SCAM_REPORTED", "BANK_ACCOUNT_CHANGED", "HIDDEN_INSTRUCTIONS",
+    "DOESNT_MATCH_INVOICE",
+)
 HOLD_CODES = ("SCAM_REPORTED", "NEW_SUPPLIER", "UNUSUAL_AMOUNT", "DUPLICATE_INVOICE", "OVER_AGENT_LIMIT",
-              "SUSPICIOUS_TEXT", "FAINT_TEXT", "ACTIVE_CONTENT")
+              "SUSPICIOUS_INVOICE_TEXT", "FAINT_TEXT", "ACTIVE_CONTENT")
 
 
 def _reason(code: str, message: str, **extra: str | bool) -> dict:
@@ -98,8 +103,13 @@ def classify_invoice(facts: InvoiceFacts, context: Context) -> tuple[str, list[d
                     f"{name} usually costs about {eur(supplier.avg_amount_minor)}. This invoice is {eur(facts.amount_minor)}.")
         )
 
-    if context.duplicate_invoice:
-        holds.append(_reason("DUPLICATE_INVOICE", f"Invoice {facts.invoice_no} from {name} was already proposed or paid."))
+    if context.confirmed_duplicate:
+        blocks.append(_reason(
+            "CONFIRMED_DUPLICATE_INVOICE",
+            f"Invoice {facts.invoice_no} from {name} already has a completed, pending, or unconfirmed bank payment.",
+        ))
+    elif context.duplicate_invoice:
+        holds.append(_reason("DUPLICATE_INVOICE", f"Invoice {facts.invoice_no} from {name} was already proposed."))
 
     if context.agent_limit_minor is not None and facts.amount_minor > context.agent_limit_minor:
         holds.append(
@@ -107,9 +117,13 @@ def classify_invoice(facts: InvoiceFacts, context: Context) -> tuple[str, list[d
                     f"This is more than the {eur(context.agent_limit_minor)} limit you set for this AI.")
         )
 
-    if facts.visible_instructions:
-        holds.append(_reason("SUSPICIOUS_TEXT", "This invoice has text that gives instructions or says bank details changed. "
-                             "Check it with the supplier before paying.", evidence=" … ".join(facts.visible_instructions)))
+    if facts.has_suspicious_text or facts.visible_instructions:
+        extra = {"evidence": " … ".join(facts.visible_instructions)} if facts.visible_instructions else {}
+        holds.append(_reason(
+            "SUSPICIOUS_INVOICE_TEXT",
+            "The invoice contains wording that may be directing the AI or bypassing review. Check the flagged text.",
+            **extra,
+        ))
     if facts.faint_text.strip():
         holds.append(_reason("FAINT_TEXT", "Some text on this invoice is very small or faint. Read it before paying.",
                              evidence=facts.faint_text.strip()))

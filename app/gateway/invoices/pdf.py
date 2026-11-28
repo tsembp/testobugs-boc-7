@@ -95,6 +95,18 @@ def _classify(char: dict, page, rects: list[dict]) -> str:
     return "visible"
 
 
+def _is_hidden(char: dict, page) -> bool:
+    """True for a character a person cannot read. Kept for the annotated invoice review (preview.py)."""
+    rects = getattr(page, "_entoli_rects", None)
+    if rects is None:
+        rects = [r for r in page.rects if r.get("fill") and r.get("non_stroking_color") is not None]
+        try:
+            page._entoli_rects = rects
+        except AttributeError:
+            pass
+    return _classify(char, page, rects) == "hidden"
+
+
 def _document_text(pdf) -> tuple[str, bool]:
     """Text in properties, annotations and form fields, plus whether the file carries attachments or scripts."""
     parts: list[str] = []

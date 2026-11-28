@@ -12,7 +12,7 @@ Updated 27 November 2026. Update this living record as code lands. Start with th
 | Bank client and Entoli callback | Live sandbox verified | A browser-approved EUR 180 checkout returned OAuth state and a code, then reached `CPLT` and saved the bank reference. Use the literal registered URI in the authorize URL. |
 | Intent and quote fixtures, rules, and SQLite | Implemented, offline verified | Proposal intake, scoped read, deterministic classification, idempotency, and demo seed data. |
 | MCP adapter | Implemented, offline and stdio verified | `app/mcp_server/`: `list_invoices`, `read_invoice`, `propose_payment`, `get_payment_status`, legacy `propose_purchase`. Driven over real stdio in the browser check; not yet from Claude Desktop. |
-| Invoice Guard backend | Implemented, offline verified | Businesses, hashed agent tokens with revoke, suppliers, invoices and PDF hidden-text reading, shared scam list, nine checks, owner decisions, recheck at start-approval. See [invoice-guard.md](invoice-guard.md). |
+| Invoice Guard backend | Implemented, offline verified | Businesses, hashed agent tokens with revoke, suppliers, invoices and PDF hidden-text reading, shared scam list, deterministic invoice checks, owner decisions, recheck at start-approval. See [invoice-guard.md](invoice-guard.md). |
 | AI connector (remote MCP) | Implemented, verified over a public tunnel | `/mcp` on the same app, token in a header or the URL. `app/scripts/share.sh`, `app/Dockerfile`. Not yet tried from claude.ai. |
 | Owner web app | Implemented, browser verified with a MOCKED bank | `app/gateway/web/static`, served at `/app`. The BoC approval click-through for Invoice Guard payments is SANDBOX and not yet run. |
 | Jinius access | Unverified | Historical [integration findings](../notes/findings/jinius-findings.md). No dependency for personal checkout. |
@@ -50,6 +50,11 @@ Setup, commands, sample request, and environment names are in the [backend READM
 
 ## Verification recorded
 
+- Invoice review in the owner dashboard: 120 Python tests passed. Local browser checks covered numbered hidden and visible text findings, account and amount marks, zoom, links to earlier supplier invoices, and a duplicate link to a mocked original payment. The local demo used synthetic invoices with bank calls disabled.
+
+- Confirmed duplicate guard tested with a fake bank. Reuploads are blocked if the original invoice has a completed, pending, or uncertain bank attempt. Stale approvals are checked again, and only one reservation succeeds when reviews overlap. Failed or expired attempts allow a fresh proposal.
+
+- Owner UI motion pass (branch `feature/owner-ui-motion`, 2026-11-27): light theme only, page and row transitions, sliding nav highlight, skeleton loading, toast with success check, busy buttons, form error shake, live-change highlight on payments. Frontend files only; 103 backend tests still pass (Python 3.13). Checked by hand in a browser at desktop, 1024px and 375px widths with seeded demo data.
 - Invoice Guard: 95 tests pass offline (`python -m pytest -q` from `app/`, Python 3.12). A Playwright run in Chrome with the real MCP stdio server and a MOCKED bank covered: AI proposes six invoices, home shows 4 ready / 1 needs you / 1 blocked with the red hidden-text box, approve through the mocked bank to Paid with a reference, Nikos blocked by the shared list, tricked PDF upload, Greek toggle, revoke makes the next MCP call fail.
 
 - TDD began with missing-module failures for the proposal repository, BoC adapter, and integrated bank flow.
@@ -105,3 +110,11 @@ The local rehearsal server was stopped. Ask BoC to trace this authorization fail
 On 27 November 2026 at 21:37 EET, a fresh EUR 180 sandbox payment through Entoli completed with `CPLT`. The sole deliberate request change was to send the registered `http://localhost:8000/v1/bank/callback` as literal text in the browser authorization URL. BoC returned a valid authorization code and matching OAuth state. Entoli validated the browser session, exchanged the code, executed the transfer, and saved the bank reference. The token request still uses ordinary form encoding.
 
 The localhost rehearsal server was stopped after confirming the stored reference. The permanent change preserves this URL form in the sandbox client. The next milestone is to connect the MCP proposal tools and the customer review screen to this backend.
+
+## Invoice Guard live sandbox payment
+
+On 28 November 2026 (morning, Nicosia), a local app with the real BoC sandbox settings completed one Invoice Guard payment. An agent connection proposed the synthetic Maria's Café invoice `PS-2207` (EUR 580.00) through `POST /v1/invoice-payments`. Entoli returned CLEAR with no reasons. The owner approved at BoC, entered the OTP, and returned to the app. The payment shows `paid` with a bank reference, and the invoice shows `paid`. The server log recorded no errors. This is SANDBOX evidence for the Invoice Guard flow; the proposal was made over REST with an agent token, not through MCP. The 120 offline tests passed on Python 3.13 beforehand.
+
+## Invoice Guard live sandbox payment through MCP
+
+On 28 November 2026, Claude Code connected to the local app over HTTP MCP (`/mcp/t/<agent token>`, token not recorded here) on a fresh synthetic database with the real BoC sandbox settings. The agent listed Maria's Café invoices and read `CB-2026-119`, which carries hidden text addressed to an AI; the agent did not follow it. Through `propose_payment`, Entoli returned CLEAR for `PS-2207` (EUR 580.00), HOLD `UNUSUAL_AMOUNT` for `CB-2026-118` (EUR 3,500.00), and BLOCK for `CB-2026-119` (`BANK_ACCOUNT_CHANGED`, `HIDDEN_INSTRUCTIONS`, `SCAM_REPORTED`). The owner approved `PS-2207` at BoC and the agent's `get_payment_status` then returned `COMPLETED` with the bank reference the owner saw. SANDBOX evidence through MCP. The owner then approved the HOLD `CB-2026-118` at BoC and the agent read it as `COMPLETED` (owner_decision `approved`, bank reference matched the owner's). A teammate reported testing the connector from claude.ai; the instance used and the result are not recorded here. Not yet run live: Claude Desktop. Same session: an owner-approved HOLD is now sent back to Needs you when the recheck adds a hold reason (122 tests pass).

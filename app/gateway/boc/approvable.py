@@ -1,4 +1,6 @@
+from collections.abc import Callable
 from dataclasses import dataclass
+from sqlite3 import Connection
 
 
 @dataclass(frozen=True)
@@ -13,3 +15,4 @@ class Approvable:
     amount_minor: int
     currency: str
     expires_at: float  # epoch seconds
+    has_conflict: Callable[[Connection], bool] | None = None
