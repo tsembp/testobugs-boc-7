@@ -39,6 +39,9 @@
   --hb1: rgba(178, 58, 42, .30); --hb2: rgba(178, 58, 42, .14); --amber: #e8a24a;
 }
 :root[data-theme="dark"] .pill.ready { color: #9db4ff; }
+/* Claude's dark chat is #191919. Painting the same colour keeps the view seamless even if the host gives it an opaque canvas. */
+:root[data-theme="dark"], :root[data-theme="dark"] body { background: #191919; }
+:root[data-theme="dark"] { --color-paper: #212121; --color-raised: #262626; --surface: #262626; }
 html, body { margin: 0; background: transparent; }
 body { font: 500 14.5px/1.5 var(--font-sans); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
 button { font: inherit; cursor: pointer; }
