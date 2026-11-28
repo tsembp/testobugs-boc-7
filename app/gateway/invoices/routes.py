@@ -164,15 +164,17 @@ def read_invoice(invoice_id: str, request: Request, actor: Annotated[Actor, Depe
 @router.get("/{invoice_id}/review")
 def invoice_review(
     invoice_id: str, request: Request, actor: Annotated[Actor, Depends(require_actor)],
-    proposal_id: str | None = None,
+    proposal_id: str | None = None, reveal: bool = False,
 ) -> dict:
+    # `reveal` is for the owner's card in an AI chat, through its card-only tool: it shows the exact hidden instruction
+    # to the person. Every tool the AI itself can use still gets the withheld view.
     repo = request.app.state.invoices
     invoice = repo.get(actor.owner_id, invoice_id)
     if invoice is None:
         raise HTTPException(404, "Invoice not found.")
     supplier = request.app.state.suppliers.match(actor.owner_id, invoice["supplier_id"], invoice["supplier_name"])
     payment, duplicate, proposed = request.app.state.invoice_guard.review_evidence(
-        actor.owner_id, invoice, proposal_id, for_agent=actor.agent_id is not None)
+        actor.owner_id, invoice, proposal_id, for_agent=actor.agent_id is not None and not reveal)
     if proposal_id and payment is None:
         raise HTTPException(404, "Payment not found for this invoice.")
 
@@ -225,7 +227,7 @@ def invoice_review(
                                  "page": None, "box": None})
                 break
 
-    if actor.agent_id is not None:  # the owner's screens show attack text; the AI credential never receives it
+    if actor.agent_id is not None and not reveal:  # the owner's screens show attack text; the AI credential never receives it
         for finding in findings:
             if finding["kind"] in ("hidden", "instruction"):
                 finding["text"] = ATTACK_TEXT_WITHHELD

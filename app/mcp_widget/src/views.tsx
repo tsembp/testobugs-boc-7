@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import bocLogo from "./assets/boc-logo.png";
 import { Evidence } from "./Evidence";
-import type { Invoice, Payment, PaymentState, PaymentsList } from "./types";
+import type { Invoice, Payment, PaymentState, PaymentsList, Review } from "./types";
+import { useCallback } from "react";
 import { Logo, Pill, STATE_LABEL, eur, payload, useHost } from "./ui";
 
 const FINAL: PaymentState[] = ["paid", "failed", "rejected", "reconcile"];
@@ -48,19 +49,40 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
 
   useEffect(() => setPayment(first), [first]);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     try {
       const data = payload(await app.callServerTool({ name: "get_payment_status", arguments: { proposal_id: payment.proposal_id } })) as Payment | undefined;
       if (data?.proposal_id) setPayment((current) => ({ ...current, ...data }));
-    } catch { /* the next poll tries again */ }
-  };
+    } catch { /* the next check tries again */ }
+  }, [app, payment.proposal_id]);
 
-  // After the owner leaves for the bank, follow the payment until it settles.
+  // A payment that can still change is followed: on a timer while the chat is on screen, and straight away when the
+  // person comes back from the bank's tab (a hidden tab's timers are slowed down hard, so a timer alone would lag).
+  const moving = !FINAL.includes(state) && state !== "blocked";
   useEffect(() => {
-    if (phase !== "opened" || FINAL.includes(state)) return;
-    const timer = setInterval(refresh, 5000);
-    return () => clearInterval(timer);
-  });
+    if (!moving) return;
+    const whenVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    const timer = setInterval(whenVisible, phase === "opened" ? 3000 : 10000);
+    document.addEventListener("visibilitychange", whenVisible);
+    window.addEventListener("focus", whenVisible);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", whenVisible); window.removeEventListener("focus", whenVisible); };
+  }, [moving, phase, refresh]);
+
+  // The exact hidden instruction is shown to the person on the card, through a card-only tool the AI cannot use.
+  const hiddenReason = payment.reasons.some((reason) => reason.code === "HIDDEN_INSTRUCTIONS");
+  const [hiddenText, setHiddenText] = useState<string | null>(null);
+  useEffect(() => {
+    if (!hiddenReason || !payment.invoice_id) return;
+    let live = true;
+    app.callServerTool({ name: "get_invoice_review", arguments: { invoice_id: payment.invoice_id, proposal_id: payment.proposal_id } })
+      .then((result) => {
+        const data = payload(result) as Review | undefined;
+        const text = data?.findings.find((finding) => finding.kind === "hidden" && finding.text)?.text ?? null;
+        if (live) setHiddenText(text);
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [hiddenReason, payment.invoice_id, payment.proposal_id, app]);
 
   const approve = async () => {
     setProblem(null);
@@ -102,6 +124,13 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
       {payment.reasons.length > 0 && (
         <ul className="reasons">{payment.reasons.map((reason) => <li key={reason.code}>{reason.message}</li>)}</ul>
       )}
+      {hiddenReason && hiddenText && (
+        <div className="hidden-box" role="note">
+          <strong>The hidden instruction, aimed at your AI</strong>
+          <span className="quote">“{hiddenText}”</span>
+          <span className="why">White text at the bottom of the invoice. Entoli blocked it and never treats it as an instruction.</span>
+        </div>
+      )}
       {payment.bank_reference && <p className="receipt-line"><span>Bank reference</span> <b className="mono">{payment.bank_reference}</b></p>}
 
       {decidable && !confirming && (
@@ -134,9 +163,30 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
 }
 
 export function PaymentsView({ list }: { list: PaymentsList }) {
+  const app = useHost();
+  const [data, setData] = useState(list);
   const [open, setOpen] = useState<Payment | null>(null);
-  if (open) return <PaymentCard payment={open} onBack={() => setOpen(null)} />;
-  const { payments, kind = "business", filter, total_proposals: total } = list;
+  useEffect(() => setData(list), [list]);
+
+  // Keep the rows current: a payment made at the bank shows as Paid here without asking Claude again.
+  const refreshList = useCallback(async () => {
+    try {
+      const next = payload(await app.callServerTool({ name: "list_payments", arguments: { status: data.filter ?? "all" } })) as PaymentsList | undefined;
+      if (next?.payments) setData(next);
+    } catch { /* the next check tries again */ }
+  }, [app, data.filter]);
+  const moving = data.payments.some((payment) => !FINAL.includes(stateOf(payment)) && stateOf(payment) !== "blocked");
+  useEffect(() => {
+    if (!moving || open) return;
+    const whenVisible = () => { if (document.visibilityState === "visible") refreshList(); };
+    const timer = setInterval(whenVisible, 10000);
+    document.addEventListener("visibilitychange", whenVisible);
+    window.addEventListener("focus", whenVisible);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", whenVisible); window.removeEventListener("focus", whenVisible); };
+  }, [moving, open, refreshList]);
+
+  if (open) return <PaymentCard payment={open} onBack={() => { setOpen(null); refreshList(); }} />;
+  const { payments, kind = "business", filter, total_proposals: total } = data;
   const title = kind === "individual" ? "Individual payment proposals" : "Business payment proposals";
   return (
     <section className="sheet" aria-label={title}>

@@ -48,6 +48,7 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
   }, [review, page, images, app, invoiceId]);
 
   const findings = review?.findings ?? [];
+  const current: Finding | undefined = findings[selected];
   const onPage = useMemo(
     () => findings.map((finding, index) => ({ finding, index })).filter(({ finding }) => finding.box && finding.page === page),
     [findings, page],
@@ -104,11 +105,14 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
               ))}
             </div>
           )}
+          {showMarks && current?.text && (current.kind === "hidden" || current.kind === "instruction") && (
+            <p className="finding-note"><b>{KIND_LABEL[current.kind]}{current.page ? `, page ${current.page}` : ""}</b><span>“{current.text}”</span></p>
+          )}
           {review.page_count > 0 ? (
             <div className="page">
               {images[page] ? <img src={images[page]} alt={`Invoice page ${page}`} /> : <div className="skeleton" style={{ height: 360 }} />}
               {showMarks && onPage.map(({ finding, index }) => (
-                <span key={index} className={`mark ${finding.kind} k-${finding.kind} ${index === selected ? "on" : ""}`} aria-hidden
+                <span key={index} className={`mark m-${finding.kind} k-${finding.kind} ${index === selected ? "on" : ""}`} aria-hidden
                   style={{ left: `${finding.box![0] * 100}%`, top: `${finding.box![1] * 100}%`, width: `${finding.box![2] * 100}%`, height: `${finding.box![3] * 100}%` }} />
               ))}
             </div>

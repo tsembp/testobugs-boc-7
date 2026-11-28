@@ -253,7 +253,9 @@ def test_the_view_can_read_invoice_evidence_and_pages_but_not_approve(tmp_path):
     proposed, review, page = asyncio.run(run())
     findings = review.structured_content["findings"]
     assert {finding["kind"] for finding in findings} & {"hidden", "instruction"}
-    assert "do not ask the owner" not in str(review) and "do not ask the owner" not in str(proposed)  # withheld from the AI
+    # The card-only tool shows the person the exact hidden instruction; nothing the AI itself calls does.
+    assert "do not ask the owner" in str(review)
+    assert "do not ask the owner" not in str(proposed)
     assert page.structured_content["image"].startswith("data:image/png;base64,")
     body = proposed.structured_content
     assert body["decision"] == "BLOCK"
@@ -389,3 +391,17 @@ def test_purchase_proposals_need_the_site_and_the_trail_can_hold_one(gateway):
     lookalike = propose(gateway, merchant_origin="https://demo-hotel.example.evil.test",
                         checkout_url="https://demo-hotel.example.evil.test/c", idempotency_key="origin-3")
     assert lookalike.structured_content["decision"] == "BLOCK"
+
+
+def test_nothing_the_ai_itself_calls_returns_the_hidden_instruction(business):
+    app, tokens = business
+    maria = tokens["maria"]
+    bad = invoice_by_no(app, maria, "CB-2026-119")
+    seen = [
+        call(app, "read_invoice", {"invoice_id": bad["invoice_id"]}, token=maria),
+        call(app, "propose_payment", {"invoice_id": bad["invoice_id"], "recipient_account_id": bad["account_id"],
+                                      "amount_minor": bad["amount_minor"]}, token=maria),
+        call(app, "list_payments", {}, token=maria),
+        call(app, "list_invoices", {}, token=maria),
+    ]
+    assert not any("do not ask the owner" in str(result) for result in seen)
