@@ -18,7 +18,7 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
   const pageRef = useRef<HTMLDivElement>(null);
   const [pageWidth, setPageWidth] = useState(0);
   const [ratio, setRatio] = useState(1.414);  // page height over width, from the image itself
-  const [mode, setMode] = useState<"annotated" | "original">("annotated");
+  const [mode, setMode] = useState<"annotated" | "original">("original");  // open on the plain page: it looks fine until you switch
   const [pdfError, setPdfError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -125,7 +125,7 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
                 const lineHeight = finding.box![3] * pageWidth * ratio;  // the line's height on screen, in pixels
                 return (
                   <span key={`text-${index}`} className="reveal" aria-hidden
-                    style={{ left: `${finding.box![0] * 100}%`, top: `${finding.box![1] * 100}%`, height: lineHeight, fontSize: lineHeight * 0.86 }}>
+                    style={{ left: `${finding.box![0] * 100}%`, top: `${finding.box![1] * 100}%`, height: lineHeight, fontSize: lineHeight }}>
                     {finding.text}
                   </span>
                 );

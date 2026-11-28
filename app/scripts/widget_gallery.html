@@ -43,8 +43,8 @@ const SCENES = [
  {t: 'Paid', ...READY, patch: paid({state: 'paid', payment_status: 'COMPLETED', bank_reference: BANK, reasons: []})},
  {t: 'Cancelled at the bank', d: 'Closed or cancelled at the bank: a way back.', ...READY, patch: paid({state: 'failed', payment_status: 'FAILED', failure_code: 'APPROVAL_CANCELLED', reasons: []})},
  {t: 'Not paid', ...READY, patch: paid({state: 'failed', payment_status: 'FAILED', reasons: []})},
- {t: 'Invoice opened', d: 'After View invoice. Blocked one, findings boxed.', ...BLOCK, acts: ['view', 'wait', 'wait']},
- {t: 'Invoice opened, Original', d: 'Toggle back to the untouched page.', ...BLOCK, acts: ['view', 'orig']},
+ {t: 'Invoice opened, then Annotated', d: 'Opens on the plain page; the switch reveals the hidden text.', ...BLOCK, acts: ['view', 'annot', 'wait', 'wait']},
+ {t: 'Invoice opened (default: Original)', d: 'Looks fine, until you switch.', ...BLOCK, acts: ['view', 'wait']},
  {t: 'Business payment proposals', d: 'Every row is a proposal with a verdict. Tap a row.', tool: 'list_payments', args: {}},
  {t: 'Individual payment proposals', d: 'What an individual sees instead. Made-up data; Approve for purchases is not built yet.', tool: 'list_payments', args: {}, patch: () => ({structuredContent: INDIVIDUAL})},
  {t: 'Individual: held (tapped)', d: 'No Approve: the agent has to bring a corrected quote.', tool: 'list_payments', args: {}, patch: () => ({structuredContent: INDIVIDUAL}), acts: ['second']},
@@ -94,6 +94,7 @@ function mount(scene, frame, log) {
         if (act === 'ask') { await sleep(600); click(d, /^Cancel$/); }
         if (act === 'cancel') { await sleep(600); click(d, /^Cancel$/); await sleep(500); click(d, /Yes, cancel/); }
         if (act === 'orig') { await sleep(700); click(d, /^Original$/); }
+        if (act === 'annot') { await sleep(700); click(d, /^Annotated$/); }
       }
     }
   };
