@@ -85,6 +85,7 @@ def create_app(
     demo_recipient_account_id: str | None = None,
     owner_tokens: dict[str, str] | None = None,
     seed_demo: bool | None = None,
+    stage_demo: bool | None = None,
     demo_login: bool | None = None,
     flag_secret: bytes | None = None,
     allow_remote_ui: bool | None = None,
@@ -126,6 +127,8 @@ def create_app(
                        with_invoices=os.getenv("ENTOLI_SEED_INVOICES", "1") != "0")
     guard = InvoiceGuard(path, invoices=invoices, suppliers=suppliers, scam=scam, identity=identity,
                          activity=activity, attempts=attempts)
+    if _env_flag("ENTOLI_STAGE_DEMO") if stage_demo is None else stage_demo:
+        seed.stage_proposals(guard=guard, invoices=invoices, identity=identity)
     if demo_recipient_account_id:
         purchases.seed_demo(owner_id=DEMO_OWNER_ID, recipient_account_id=demo_recipient_account_id)
     else:

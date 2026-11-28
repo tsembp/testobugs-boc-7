@@ -214,3 +214,5 @@ button { font: inherit; cursor: pointer; }
 .btn.danger:hover:not(:disabled) { background: #99301f; border-color: #99301f; }
 :root[data-theme="dark"] .btn.danger { background: #c4432f; border-color: #c4432f; }
 :root[data-theme="dark"] .btn.danger:hover:not(:disabled) { background: #d4503b; border-color: #d4503b; }
+
+.mark { min-height: 16px; margin-top: -3px; }

@@ -858,3 +858,17 @@ def test_opening_a_link_without_a_configured_bank_says_so(tmp_path):
     url = client.post(f"/v1/payments/{proposed['proposal_id']}/approval-link", headers=ai).json()["url"]
     page = client.get("/approve/" + url.rsplit("/", 1)[1], follow_redirects=False)
     assert page.status_code == 503 and "not configured" in page.text
+
+
+def test_staging_at_startup_gives_two_ready_one_held_one_blocked_and_is_safe_to_repeat(tmp_path):
+    db = tmp_path / "stage.sqlite3"
+    first = create_app(db_path=db, owner_tokens=TOKENS, seed_demo=True, stage_demo=True, flag_secret=b"s")
+    again = create_app(db_path=db, owner_tokens=TOKENS, seed_demo=True, stage_demo=True, flag_secret=b"s")  # a restart
+    for app in (first, again):
+        listed = app.state.invoice_guard.list_for("maria", None)
+        assert listed["summary"]["ready"] == 2 and listed["summary"]["needs_you"] == 1 and listed["summary"]["blocked"] == 1
+        assert len(listed["payments"]) == 4  # a restart does not stack a second set
+    blocked = next(p for p in listed["payments"] if p["state"] == "blocked")
+    assert {r["code"] for r in blocked["reasons"]} >= {"HIDDEN_INSTRUCTIONS", "BANK_ACCOUNT_CHANGED"}
+    assert create_app(db_path=tmp_path / "off.sqlite3", owner_tokens=TOKENS, seed_demo=True, flag_secret=b"s"
+                      ).state.invoice_guard.list_for("maria", None)["payments"] == []  # off unless asked
