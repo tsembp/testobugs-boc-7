@@ -142,10 +142,11 @@ class BocClient:
                 "state": state,
             }
         )
-        if self._redirect_uri == LOCAL_APPROVAL_CALLBACK:
-            # BoC sandbox approval succeeded with this registered URI sent literally.
-            encoded_callback = urlencode({"redirect_uri": LOCAL_APPROVAL_CALLBACK})
-            query = query.replace(encoded_callback, f"redirect_uri={LOCAL_APPROVAL_CALLBACK}", 1)
+        # BoC sandbox approval succeeded with the registered URI sent literally (not percent-encoded). The localhost
+        # callback was verified that way; any other callback, such as a hosted one, is sent the same way. The URI has
+        # no query or fragment (checked at startup), so nothing in it needs encoding.
+        encoded_callback = urlencode({"redirect_uri": self._redirect_uri})
+        query = query.replace(encoded_callback, f"redirect_uri={self._redirect_uri}", 1)
         return f"{BASE_URL}/oauth2/authorize?{query}"
 
     def complete_payment(self, *, payment_id: str, code: str) -> ExecutedPayment:

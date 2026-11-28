@@ -268,11 +268,15 @@ def test_exact_cent_precision_before_bank_signing():
         ),
         (
             REDIRECT_URI,
-            "redirect_uri=https%3A%2F%2Flocalhost%2Fentoli%2Fcallback",
+            "redirect_uri=https://localhost/entoli/callback",
+        ),
+        (  # a hosted callback: the encoded form is what BoC rejected with badstate, so it goes out literally too
+            "https://entoli-0af3.onrender.com/v1/bank/callback",
+            "redirect_uri=https://entoli-0af3.onrender.com/v1/bank/callback",
         ),
     ],
 )
-def test_approval_url_preserves_only_the_verified_local_redirect(redirect_uri, expected_field):
+def test_approval_url_sends_the_registered_redirect_literally(redirect_uri, expected_field):
     with httpx.Client() as http:
         client = BocClient(
             http, client_id="test-client", client_secret="test-secret", redirect_uri=redirect_uri,
