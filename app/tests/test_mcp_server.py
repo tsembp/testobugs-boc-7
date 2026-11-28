@@ -37,7 +37,7 @@ def propose(gateway, quote="quote_hotel_01", amount=18000, **extra):
     return call(gateway, "propose_purchase", args)
 
 
-def test_exposes_only_read_propose_and_status_tools(gateway):
+def test_exposes_only_read_propose_and_status_tools(gateway):  # plus the two reads that only the view calls
     async def run():
         server = create_server(
             gateway_url="http://gateway", agent_token=AGENT_TOKEN, transport=httpx.ASGITransport(app=gateway)
@@ -47,8 +47,26 @@ def test_exposes_only_read_propose_and_status_tools(gateway):
 
     assert asyncio.run(run()) == {
         "list_invoices", "read_invoice", "propose_payment", "propose_purchase", "get_payment_status",
-        "get_approval_link",
+        "get_approval_link", "list_payments", "get_invoice_review", "get_invoice_page",
     }
+
+
+def test_tools_point_at_the_view_and_view_reads_are_hidden_from_the_model(gateway):
+    async def run():
+        server = create_server(
+            gateway_url="http://gateway", agent_token=AGENT_TOKEN, transport=httpx.ASGITransport(app=gateway)
+        )
+        async with Client(server) as client:
+            tools = {tool.name: tool.meta for tool in (await client.list_tools()).tools}
+            view = await client.read_resource("ui://entoli/app.html")
+            return tools, view
+
+    tools, view = asyncio.run(run())
+    for name in ("list_invoices", "read_invoice", "propose_payment", "get_payment_status", "list_payments"):
+        assert tools[name]["ui"] == {"resourceUri": "ui://entoli/app.html"}
+    for name in ("get_invoice_review", "get_invoice_page"):
+        assert tools[name]["ui"]["visibility"] == ["app"]
+    assert view.contents[0].mime_type == "text/html;profile=mcp-app"
 
 
 def test_clear_proposal_is_explained_and_not_paid(gateway):
@@ -204,6 +222,41 @@ def test_mcp_cannot_reach_another_business(business):
     proposed = call(app, "propose_payment", {"invoice_id": maria_invoice["invoice_id"], "recipient_account_id": "x",
                                              "amount_minor": 1}, token=tokens["nikos"])
     assert proposed.is_error
+
+
+def test_the_view_can_read_invoice_evidence_and_pages_but_not_approve(tmp_path):
+    gateway = create_app(
+        db_path=tmp_path / "entoli.db", owner_tokens={"owner-token-for-tests": "maria"}, seed_demo=True,
+        flag_secret=b"test-secret", allow_remote_ui=True,
+    )
+    _, token = gateway.state.identity.create_agent("maria", "Test AI", None)
+
+    async def run():
+        server = create_server(
+            gateway_url="http://gateway", agent_token=token, transport=httpx.ASGITransport(app=gateway),
+            public_url=lambda: "https://entoli.example",
+        )
+        async with Client(server) as client:
+            listed = (await client.call_tool("list_invoices", {})).structured_content["invoices"]
+            target = next(i for i in listed if i["has_hidden_text"])
+            full = (await client.call_tool("read_invoice", {"invoice_id": target["invoice_id"]})).structured_content
+            proposed = await client.call_tool("propose_payment", {
+                "invoice_id": target["invoice_id"], "recipient_account_id": full["account_id"],
+                "amount_minor": target["amount_minor"],
+            })
+            review = await client.call_tool("get_invoice_review", {"invoice_id": target["invoice_id"]})
+            page = await client.call_tool("get_invoice_page", {"invoice_id": target["invoice_id"], "page": 1})
+            return proposed, review, page
+
+    proposed, review, page = asyncio.run(run())
+    findings = review.structured_content["findings"]
+    assert {finding["kind"] for finding in findings} & {"hidden", "instruction"}
+    assert "do not ask the owner" not in str(review) and "do not ask the owner" not in str(proposed)  # withheld from the AI
+    assert page.structured_content["image"].startswith("data:image/png;base64,")
+    body = proposed.structured_content
+    assert body["decision"] == "BLOCK"
+    assert body["owner_url"].startswith("https://entoli.example/app/#/review?id=")
+    assert body["proposal_id"] in body["owner_url"]
 
 
 def test_the_ai_gets_an_approval_link_for_a_ready_payment_and_is_told_it_cannot_approve(business):

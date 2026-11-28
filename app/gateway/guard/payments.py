@@ -144,7 +144,7 @@ class InvoiceGuard:
             "visible_text", "supplier_name", "invoice_no", "bank_id", "account_id",
         ))
 
-    def review_evidence(self, owner_id: str, invoice: dict, proposal_id: str | None) -> tuple:
+    def review_evidence(self, owner_id: str, invoice: dict, proposal_id: str | None, *, for_agent: bool = False) -> tuple:
         """Find the selected proposal and its original duplicate for an owner review."""
         with session(self.db_path) as db:
             row = db.execute(
@@ -166,7 +166,7 @@ class InvoiceGuard:
                 "invoice_id", "proposal_id", "invoice_no", "amount_minor", "currency",
                 "payment_status", "bank_reference", "match",
             )}
-        return self.view(dict(row)), original, json.loads(row["request_data"])
+        return self.view(dict(row), for_agent=for_agent), original, json.loads(row["request_data"])
 
     # -- propose ----------------------------------------------------------------------
     def propose(self, owner_id: str, agent_id: str, idempotency_key: str, *, invoice_id: str,

@@ -274,7 +274,8 @@ def test_owner_preview_pinpoints_hidden_text_and_account_with_supplier_history(w
         assert page.width / page.height == pytest.approx(2 ** -0.5, abs=0.002)
     assert world.client.get(f"{path}/pages/2", headers=MARIA).status_code == 404
     for endpoint in ("review", "pages/1"):
-        assert world.client.get(f"{path}/{endpoint}", headers=ai).status_code == 403
+        # The AI connector's view shows this evidence in the chat. It is read-only and stays in the owner's scope.
+        assert world.client.get(f"{path}/{endpoint}", headers=ai).status_code == 200
         assert world.client.get(f"{path}/{endpoint}", headers=NIKOS).status_code == 404
 
 

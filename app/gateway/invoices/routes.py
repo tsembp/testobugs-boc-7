@@ -10,6 +10,7 @@ from gateway.invoices import pdf, preview
 from gateway.invoices.repository import InvoiceRepository, public
 
 router = APIRouter(prefix="/v1/invoices", tags=["invoices"])
+ATTACK_TEXT_WITHHELD = "Withheld from your AI on purpose. Open this invoice in Entoli to read it."
 
 
 class InvoiceInput(BaseModel):
@@ -158,7 +159,7 @@ def read_invoice(invoice_id: str, request: Request, actor: Annotated[Actor, Depe
 
 @router.get("/{invoice_id}/review")
 def invoice_review(
-    invoice_id: str, request: Request, actor: Annotated[Actor, Depends(require_owner)],
+    invoice_id: str, request: Request, actor: Annotated[Actor, Depends(require_actor)],
     proposal_id: str | None = None,
 ) -> dict:
     repo = request.app.state.invoices
@@ -166,7 +167,8 @@ def invoice_review(
     if invoice is None:
         raise HTTPException(404, "Invoice not found.")
     supplier = request.app.state.suppliers.match(actor.owner_id, invoice["supplier_id"], invoice["supplier_name"])
-    payment, duplicate, proposed = request.app.state.invoice_guard.review_evidence(actor.owner_id, invoice, proposal_id)
+    payment, duplicate, proposed = request.app.state.invoice_guard.review_evidence(
+        actor.owner_id, invoice, proposal_id, for_agent=actor.agent_id is not None)
     if proposal_id and payment is None:
         raise HTTPException(404, "Payment not found for this invoice.")
 
@@ -219,6 +221,11 @@ def invoice_review(
                                  "page": None, "box": None})
                 break
 
+    if actor.agent_id is not None:  # the owner's screens show attack text; the AI credential never receives it
+        for finding in findings:
+            if finding["kind"] in ("hidden", "instruction"):
+                finding["text"] = ATTACK_TEXT_WITHHELD
+
     return {
         "invoice": public(invoice, full=False), "payment": payment, "duplicate": duplicate,
         "supplier": {key: supplier[key] for key in ("name", "masked_account", "avg_amount_minor")} if supplier else None,
@@ -229,7 +236,7 @@ def invoice_review(
 
 @router.get("/{invoice_id}/pages/{page_number}")
 def invoice_page(
-    invoice_id: str, page_number: int, request: Request, actor: Annotated[Actor, Depends(require_owner)],
+    invoice_id: str, page_number: int, request: Request, actor: Annotated[Actor, Depends(require_actor)],
 ) -> Response:
     path = request.app.state.invoices.pdf_file(actor.owner_id, invoice_id)
     if path is None:
