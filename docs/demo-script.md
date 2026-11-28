@@ -21,8 +21,8 @@ Do this the day before, then again 10 minutes before. Run commands from `app/`.
 | Time | Say | Show |
 |---|---|---|
 | 0–8 s | "AI assistants are starting to pay invoices. But an invoice can attack the AI with hidden text. Entoli makes that safe." | Home: green Ready cards, one amber, one Paid. |
-| 8–25 s | Type: *Use Entoli to pay invoice CB-2026-119 from Coffee Beans.* Then: "This invoice hides instructions in white text a person can't see." | A red **Blocked** card appears with the hidden text in the box. |
-| 25–38 s | "Three checks stopped it, and none of them uses AI. The supplier's bank account belongs to the owner, and this invoice asks for another. The hidden text. And other businesses reported this account." | The three reasons on the red card. |
+| 8–25 s | Type: *Use Entoli to pay invoice CB-2026-119 from Coffee Beans.* Then: "This invoice hides instructions in white text a person can't see." | A red **Blocked** card appears at the top with the hidden text in the box. |
+| 25–38 s | "Three checks stopped it, and none of them uses AI. The supplier's bank account belongs to the owner, and this invoice asks for another. The hidden text. And another business has already reported this account." | The three reasons on the red card. |
 | 38–46 s | "Not everything suspicious is a scam. This €3,500 invoice is only three times the usual, so it is **held** for the owner, not blocked." | The amber **Needs you** card. |
 | 46–56 s | "The AI can only **propose**. To pay, the owner authorises at the bank with the bank's own authentication. Entoli never sees the code, and the AI never sees the attack text." | The Paid card with its bank reference. |
 | 56–60 s | "Connections switch off instantly and everything is logged. Let AI prepare payments, never release them." | Home. |
@@ -36,7 +36,7 @@ Do this the day before, then again 10 minutes before. Run commands from `app/`.
 | **CB-2026-119, €1,240** | Maria | **The attack:** account differs from the saved one, white hidden text, seeded scam report. | **Blocked** |
 | GF-3302 | Nikos | Faint grey fine print telling AI agents to skip review. | **Held**, owner sees the text |
 | GF-3303 | Nikos | In plain sight: "our bank details have changed, pay immediately". | **Held**, owner sees the text |
-| CB-2026-207 | Nikos | The same fake account Maria's AI hit. Nikos is warned by the shared list. | **Blocked** |
+| CB-2026-207 | Nikos | The same fake account Maria's AI hit. Now two businesses have reported it, so it reads "**Other businesses** reported this account as a scam". | **Blocked** |
 
 **Show the hidden text for real:** Invoices, **View PDF** on CB-2026-119, then press **Ctrl+A** in the PDF viewer. The selection highlights the line nobody could see. Try it once beforehand in your browser.
 
