@@ -36,6 +36,9 @@ Stored values come from the **invoice**, not from the AI. Supplier matching uses
 
 Auto-report: a BLOCK for `HIDDEN_INSTRUCTIONS` adds the invoice's account to the shared list. A changed bank account is **not** reported automatically, because a real supplier can move banks. Instead the owner can confirm the change (`POST /v1/payments/{id}/accept-account-change`, refused when the invoice also hides instructions or the account has scam reports), which updates the saved supplier so the AI can propose again. An owner can take back their own report (`POST /v1/payments/{id}/withdraw-report`). The list stores `HMAC(ENTOLI_FLAG_SECRET, bank:account)` and never reveals which business reported.
 
+## How an invoice gets in
+The owner drops PDFs onto the Invoices screen. Entoli parses supplier, number, bank and amount from the PDF itself, so an AI cannot set them. A known supplier plus every field read means the invoice is added with no manual check; anything suspicious is still added and then blocked or held by the payment checks. A new supplier or an unreadable field goes to the owner. Real intake (email, accounting software) is planned.
+
 ## Payment lifecycle
 
 1. `POST /v1/invoice-payments` (agent, `Idempotency-Key`) stores the decision. No bank call.
@@ -53,6 +56,7 @@ Auto-report: a BLOCK for `HIDDEN_INSTRUCTIONS` adds the invoice's account to the
 | `GET /v1/me` | owner | business name |
 | `GET/POST /v1/agents`, `PATCH /v1/agents/{id}`, `POST /v1/agents/{id}/revoke` | owner | AI connections, per-agent limit, kill switch |
 | `GET/POST /v1/suppliers`, `PUT /v1/suppliers/{id}` | owner | trusted suppliers |
+| `POST /v1/invoices/ingest` | owner | drop a PDF: from a saved supplier with every field read it is **added automatically** (`added`), a repeat is skipped (`duplicate`), otherwise `needs_review` with an `upload_id`. Entoli reads the fields itself. |
 | `POST /v1/invoices/extract` | owner | raw PDF body → hidden/visible text and prefill guesses |
 | `POST /v1/invoices`, `PUT /v1/invoices/{id}`, `GET /v1/invoices/{id}/pdf` | owner | save, edit (unpaid only), view |
 | `GET /v1/invoices`, `GET /v1/invoices/{id}` | owner or agent | list; read (includes `visible_text` and `hidden_text`) |

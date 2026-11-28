@@ -5,6 +5,10 @@
 const view = document.getElementById('view');
 const STR = {
   en: {
+    dropTitle: 'Drop invoices here, or choose files', dropHelp: 'PDFs from your suppliers. Invoices from suppliers you already trust are added automatically.',
+    ingestAdded: (s, n, a) => 'Added ' + s + ' · ' + n + ' · ' + a, ingestDup: (s, n) => 'Already on file: ' + s + ' · ' + n,
+    ingestReview: (why) => 'Needs your check: ' + why, ingestUnknown: 'new supplier', ingestFields: 'a field could not be read',
+    ingestSummary: (a, r, d) => a + ' added, ' + r + ' need your check, ' + d + ' already on file',
     publicAddress: 'Public address of this app', localOnly: 'This address only works on this computer. Run scripts/share.sh to get a public address, then paste it here.',
     claudeAi: 'Connect from claude.ai', connectorUrl: 'Connector URL', connectorWarn: 'This URL contains the connection’s secret. Treat it like a password. Switching the connection off cancels it.',
     claudeSteps: ['Open claude.ai, then Settings, then Connectors.', 'Choose Add custom connector.', 'Name it Entoli and paste the connector URL.', 'Ask Claude to read your invoices and propose payments.'],
@@ -47,6 +51,10 @@ const STR = {
     noAgents: 'No AI connections yet.', noActivity: 'Nothing has happened yet.', loading: 'Loading…',
   },
   el: {
+    dropTitle: 'Αφήστε τιμολόγια εδώ ή επιλέξτε αρχεία', dropHelp: 'PDF από τους προμηθευτές σας. Τιμολόγια από προμηθευτές που εμπιστεύεστε προστίθενται αυτόματα.',
+    ingestAdded: (s, n, a) => 'Προστέθηκε ' + s + ' · ' + n + ' · ' + a, ingestDup: (s, n) => 'Υπάρχει ήδη: ' + s + ' · ' + n,
+    ingestReview: (why) => 'Θέλει έλεγχο: ' + why, ingestUnknown: 'νέος προμηθευτής', ingestFields: 'δεν διαβάστηκε ένα πεδίο',
+    ingestSummary: (a, r, d) => a + ' προστέθηκαν, ' + r + ' θέλουν έλεγχο, ' + d + ' υπήρχαν ήδη',
     publicAddress: 'Δημόσια διεύθυνση της εφαρμογής', localOnly: 'Αυτή η διεύθυνση λειτουργεί μόνο σε αυτόν τον υπολογιστή. Τρέξτε scripts/share.sh για δημόσια διεύθυνση και επικολλήστε την εδώ.',
     claudeAi: 'Σύνδεση από το claude.ai', connectorUrl: 'URL σύνδεσης', connectorWarn: 'Αυτό το URL περιέχει το μυστικό της σύνδεσης. Αντιμετωπίστε το σαν κωδικό. Η απενεργοποίηση της σύνδεσης το ακυρώνει.',
     claudeSteps: ['Ανοίξτε το claude.ai, μετά Ρυθμίσεις, μετά Συνδέσεις.', 'Επιλέξτε Προσθήκη προσαρμοσμένης σύνδεσης.', 'Ονομάστε την Entoli και επικολλήστε το URL.', 'Ζητήστε από το Claude να διαβάσει τα τιμολόγιά σας και να προτείνει πληρωμές.'],
@@ -94,6 +102,8 @@ const t = (key, ...args) => {
   const value = STR[lang][key] ?? STR.en[key] ?? key;
   return typeof value === 'function' ? value(...args) : value;
 };
+
+const put = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -382,19 +392,55 @@ async function renderInvoices() {
   const [{ invoices }, { suppliers }] = await Promise.all([api('/v1/invoices'), api('/v1/suppliers')]);
   const slot = h('div', {});
   const reload = () => render();
-  const fileInput = h('input', { type: 'file', accept: 'application/pdf', id: 'pdf' });
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files[0];
-    if (!file) return;
-    slot.replaceChildren(h('p', { class: 'muted' }, t('readingPdf')));
-    try {
-      const out = await api('/v1/invoices/extract', { method: 'POST', body: await file.arrayBuffer(), headers: { 'Content-Type': 'application/pdf' } });
-      slot.replaceChildren(h('p', { class: 'muted' }, t('fillIn')),
-        out.faint_text ? h('div', { class: 'notice warn' }, t('pdfFaint'), ' “', out.faint_text, '”') : null,
-        (out.instruction_like_text || []).length ? h('div', { class: 'notice warn' }, t('pdfNotice'), ' “', out.instruction_like_text.join(' … '), '”') : null,
-        invoiceForm({ suppliers, values: out.prefill, uploadId: out.upload_id, hiddenText: out.hidden_text, onDone: reload }));
-    } catch (error) { slot.replaceChildren(h('div', { class: 'notice bad' }, error.message)); }
-  });
+  const fileInput = h('input', { type: 'file', accept: 'application/pdf', id: 'pdf', multiple: true, hidden: true });
+  const results = h('div', { class: 'results' });
+  const queue = [];
+  const showNext = () => {
+    const item = queue.shift();
+    if (!item) return render();
+    put(slot, h('p', { class: 'muted' }, t('fillIn'), ' (', item.file, ')'),
+      item.faint_text ? h('div', { class: 'notice warn' }, t('pdfFaint'), ' “', item.faint_text, '”') : null,
+      (item.instruction_like_text || []).length ? h('div', { class: 'notice warn' }, t('pdfNotice'), ' “', item.instruction_like_text.join(' … '), '”') : null,
+      invoiceForm({ suppliers, values: item.prefill, uploadId: item.upload_id, hiddenText: item.hidden_text, onDone: showNext }));
+  };
+  async function handleFiles(files) {
+    const pdfs = [...files].filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+    if (!pdfs.length) return;
+    results.replaceChildren();
+    slot.replaceChildren();
+    const count = { added: 0, review: 0, duplicate: 0 };
+    for (const file of pdfs) {
+      const status = h('span', { class: 'muted small' }, t('readingPdf'));
+      results.append(h('div', { class: 'result' }, h('span', { class: 'title' }, file.name), status));
+      try {
+        const out = await api('/v1/invoices/ingest', { method: 'POST', body: await file.arrayBuffer(), headers: { 'Content-Type': 'application/pdf' } });
+        if (out.status === 'added') {
+          count.added += 1;
+          const i = out.invoice;
+          put(status, stateTag('ready', t('ingestAdded', i.supplier_name, i.invoice_no, eur(i.amount_minor))),
+            i.has_hidden_text ? stateTag('blocked', t('hasHidden')) : null,
+            i.has_instruction_like_text ? stateTag('needs_you', t('hasNotice')) : null,
+            i.has_faint_text ? stateTag('needs_you', t('hasFaint')) : null);
+        } else if (out.status === 'duplicate') {
+          count.duplicate += 1;
+          status.replaceChildren(stateTag('rejected', t('ingestDup', out.supplier_name, out.invoice_no)));
+        } else {
+          count.review += 1;
+          queue.push({ ...out, file: file.name });
+          status.replaceChildren(stateTag('needs_you', t('ingestReview', t(out.reason === 'unknown_supplier' ? 'ingestUnknown' : 'ingestFields'))));
+        }
+      } catch (error) {
+        status.replaceChildren(stateTag('blocked', error.message));
+      }
+    }
+    toast(t('ingestSummary', count.added, count.review, count.duplicate));
+    if (queue.length) showNext(); else if (count.added) setTimeout(render, 2500);
+  }
+  fileInput.addEventListener('change', () => handleFiles(fileInput.files));
+  const zone = h('label', { class: 'drop', for: 'pdf' }, h('strong', {}, t('dropTitle')), h('span', { class: 'muted small' }, t('dropHelp')));
+  ['dragenter', 'dragover'].forEach((name) => zone.addEventListener(name, (e) => { e.preventDefault(); zone.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((name) => zone.addEventListener(name, (e) => { e.preventDefault(); zone.classList.remove('over'); }));
+  zone.addEventListener('drop', (e) => handleFiles(e.dataTransfer.files));
   const items = invoices.map((i) => {
     const row = h('article', { class: 'card' });
     row.replaceChildren(
@@ -413,7 +459,7 @@ async function renderInvoices() {
     return row;
   });
   view.replaceChildren(h('h1', {}, t('invoices')),
-    h('form', {}, h('label', { for: 'pdf' }, t('uploadPdf')), fileInput, slot),
+    h('form', {}, zone, fileInput, results, slot),
     items.length ? h('div', { class: 'ledger' }, items) : h('div', { class: 'empty' }, t('noInvoices')));
 }
 
@@ -455,7 +501,7 @@ async function renderSuppliers() {
       h('div', { class: 'c-actions' }, h('button', { class: 'ghost small', onclick: () => row.replaceChildren(supplierForm(s, reload)) }, t('edit'))));
     return row;
   });
-  view.replaceChildren(h('h1', {}, t('trusted')), h('p', { class: 'muted' }, t('trustedHelp')), (items.length ? h('div', { class: 'ledger' }, items) : null),
+  put(view, h('h1', {}, t('trusted')), h('p', { class: 'muted' }, t('trustedHelp')), (items.length ? h('div', { class: 'ledger' }, items) : null),
     h('h2', {}, t('addSupplier')), supplierForm(null, reload));
 }
 

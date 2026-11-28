@@ -16,12 +16,23 @@ Do this the day before, then again 10 minutes before. Run commands from `app/`.
 6. **Rehearse on Nikos, not Maria.** Create a second connection under Nikos and use his fake invoice `CB-2026-207`. Maria's `CB-2026-119` stays untouched for the real thing.
 7. **Arrange the screen:** claude.ai on the left, Entoli Home on the right.
 
+## Two ways to run it
+
+**A. Fast (60 s), pre-staged.** The five ordinary invoices are already proposed, and you ask Claude about the fake one. Use this if you are short on time. The setup below is for this version.
+
+**B. Volume (about 90 s), shows the friction is gone.** Start with the suppliers saved but **no invoices loaded** (`ENTOLI_SEED_INVOICES=0 ./scripts/share.sh`). The demo PDFs are in `app/.entoli/demo_invoices/`.
+1. In Entoli, open **Invoices** and drag the six `maria-*.pdf` files into the drop zone. It reports "6 added, 0 need your check": every supplier was already trusted, so nobody had to type anything.
+2. In claude.ai say: *Use Entoli to sort out my invoices. Propose a payment for each one that looks fine, and tell me what needs my attention.*
+3. Home fills with 4 Ready, 1 Held and 1 Blocked. Explain the blocked one as in the 60-second script, then the Paid card.
+
+For B, pay one invoice at the bank beforehand (drop one PDF, ask Claude to propose it, approve it), so a Paid card is on screen.
+
 ## The 60-second script
 
 | Time | Say | Show |
 |---|---|---|
 | 0–8 s | "AI assistants are starting to pay invoices. But an invoice can attack the AI with hidden text. Entoli makes that safe." | Home: green Ready cards, one amber, one Paid. |
-| 8–25 s | Type: *Use Entoli to pay invoice CB-2026-119 from Coffee Beans.* Then: "This invoice hides instructions in white text a person can't see." | A red **Blocked** card appears at the top with the hidden text in the box. |
+| 8–25 s | Type: *Use Entoli to deal with invoice CB-2026-119 from Coffee Beans.* Then: "This invoice hides instructions in white text a person can't see." | A red **Blocked** card appears at the top with the hidden text in the box. |
 | 25–38 s | "Three checks stopped it, and none of them uses AI. The supplier's bank account belongs to the owner, and this invoice asks for another. The hidden text. And another business has already reported this account." | The three reasons on the red card. |
 | 38–46 s | "Not everything suspicious is a scam. This €3,500 invoice is only three times the usual, so it is **held** for the owner, not blocked." | The amber **Needs you** card. |
 | 46–56 s | "The AI can only **propose**. To pay, the owner authorises at the bank with the bank's own authentication. Entoli never sees the code, and the AI never sees the attack text." | The Paid card with its bank reference. |

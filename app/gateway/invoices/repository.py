@@ -67,6 +67,19 @@ class InvoiceRepository:
             )
         return self.get(owner_id, invoice_id)
 
+    def discard_upload(self, owner_id: str, upload_id: str) -> None:
+        folder = self.files_dir / "uploads" / owner_id
+        for suffix in (".pdf", ".json"):
+            (folder / f"{upload_id}{suffix}").unlink(missing_ok=True)
+
+    def find_duplicate(self, owner_id: str, supplier_name: str, invoice_no: str) -> dict | None:
+        """The same supplier and invoice number already on file (names compared without case or spacing)."""
+        wanted = " ".join(supplier_name.casefold().split())
+        number = invoice_no.strip().casefold()
+        return next((i for i in self.list(owner_id)
+                     if " ".join(i["supplier_name"].casefold().split()) == wanted and i["invoice_no"].strip().casefold() == number),
+                    None)
+
     def get(self, owner_id: str, invoice_id: str) -> dict | None:
         with session(self.db_path) as db:
             row = db.execute(

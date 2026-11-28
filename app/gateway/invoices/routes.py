@@ -51,6 +51,54 @@ async def extract_invoice(request: Request, actor: Annotated[Actor, Depends(requ
     }
 
 
+@router.post("/ingest")
+async def ingest_invoice(request: Request, actor: Annotated[Actor, Depends(require_owner)]) -> dict:
+    """Drop a PDF. From a saved supplier, with every field read cleanly, it is added without a manual check.
+
+    Entoli reads the fields itself from the PDF, so nobody else (not an AI) can set the account or amount.
+    Anything odd is still added and later blocked or held by the payment checks; the owner is only asked
+    when the supplier is unknown or a field could not be read. A repeat of an invoice already on file is skipped.
+    """
+    body = await request.body()
+    try:
+        extracted = pdf.extract(body)
+    except pdf.UnreadablePdf as error:
+        raise HTTPException(422, str(error)) from None
+    repo: InvoiceRepository = request.app.state.invoices
+    suppliers = request.app.state.suppliers
+    prefill = extracted.prefill
+    supplier = suppliers.match(actor.owner_id, None, prefill.get("supplier_name", ""))
+    missing = [name for name in ("invoice_no", "account_id", "amount_minor") if not prefill.get(name)]
+    if supplier is not None and not missing:
+        if repo.find_duplicate(actor.owner_id, supplier["name"], prefill["invoice_no"]):
+            return {"status": "duplicate", "supplier_name": supplier["name"], "invoice_no": prefill["invoice_no"]}
+        upload_id = repo.stash_upload(actor.owner_id, body, extracted)
+        source, _ = repo.take_upload(actor.owner_id, upload_id)
+        invoice = repo.create(
+            actor.owner_id, supplier_id=supplier["supplier_id"], supplier_name=supplier["name"],
+            invoice_no=prefill["invoice_no"], bank_id=prefill.get("bank_id") or supplier["bank_id"],
+            account_id=prefill["account_id"], amount_minor=prefill["amount_minor"], pdf_source=source,
+            visible_text=extracted.visible_text, hidden_text=extracted.hidden_text, faint_text=extracted.faint_text,
+            visible_instructions=extracted.visible_instructions, active_content=extracted.active_content,
+        )
+        repo.discard_upload(actor.owner_id, upload_id)
+        request.app.state.activity.add(
+            actor.owner_id, "invoice_added",
+            f"Invoice {invoice['invoice_no']} from {invoice['supplier_name']} was added automatically "
+            f"({eur(invoice['amount_minor'])} to {mask(invoice['account_id'])}).",
+        )
+        return {"status": "added", "invoice": public(invoice, full=True)}
+    upload_id = repo.stash_upload(actor.owner_id, body, extracted)
+    return {
+        "status": "needs_review", "upload_id": upload_id,
+        "reason": "unknown_supplier" if supplier is None else "unreadable_fields",
+        "prefill": {**prefill, **({"supplier_id": supplier["supplier_id"]} if supplier else {})},
+        "has_hidden_text": bool(extracted.hidden_text), "hidden_text": extracted.hidden_text,
+        "faint_text": extracted.faint_text, "instruction_like_text": list(extracted.visible_instructions),
+        "visible_text": extracted.visible_text,
+    }
+
+
 @router.post("", status_code=201)
 def add_invoice(body: InvoiceInput, request: Request, actor: Annotated[Actor, Depends(require_owner)]) -> dict:
     """Step 2: the owner confirms the fields. Hidden text comes from the stored upload, never from the client."""
@@ -71,6 +119,8 @@ def add_invoice(body: InvoiceInput, request: Request, actor: Annotated[Actor, De
         pdf_source=source, visible_text=visible, hidden_text=hidden, faint_text=faint,
         visible_instructions=instructions, active_content=active,
     )
+    if body.upload_id:
+        repo.discard_upload(actor.owner_id, body.upload_id)
     request.app.state.activity.add(
         actor.owner_id, "invoice_added",
         f"Invoice {invoice['invoice_no']} from {invoice['supplier_name']} added "

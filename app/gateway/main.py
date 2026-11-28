@@ -121,7 +121,8 @@ def create_app(
     scam = ScamList(path, flag_secret or load_flag_secret(path))
     activity = ActivityLog(path)
     if _env_flag("ENTOLI_SEED_DEMO") if seed_demo is None else seed_demo:
-        seed.seed_demo(suppliers=suppliers, invoices=invoices, scam=scam, data_dir=data_dir)
+        seed.seed_demo(suppliers=suppliers, invoices=invoices, scam=scam, data_dir=data_dir,
+                       with_invoices=os.getenv("ENTOLI_SEED_INVOICES", "1") != "0")
     guard = InvoiceGuard(path, invoices=invoices, suppliers=suppliers, scam=scam, identity=identity,
                          activity=activity, attempts=attempts)
     if demo_recipient_account_id:
