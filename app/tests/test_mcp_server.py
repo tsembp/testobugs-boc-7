@@ -150,11 +150,11 @@ def invoice_by_no(app, token, number):
     return next(i for i in listing if i["invoice_no"] == number)
 
 
-def test_ai_lists_reads_and_proposes_all_six_invoices(business):
+def test_ai_lists_reads_and_proposes_all_seven_invoices(business):
     app, tokens = business
     maria = tokens["maria"]
     listing = call(app, "list_invoices", {}, token=maria).structured_content["invoices"]
-    assert len(listing) == 6 and all("hidden_text" not in i for i in listing)
+    assert len(listing) == 7 and all("hidden_text" not in i for i in listing)
     decisions = {}
     for invoice in listing:
         result = call(app, "propose_payment", {
@@ -162,7 +162,7 @@ def test_ai_lists_reads_and_proposes_all_six_invoices(business):
             "amount_minor": invoice["amount_minor"]}, token=maria)
         assert not result.is_error
         decisions[invoice["invoice_no"]] = result.structured_content
-    assert sorted(d["decision"] for d in decisions.values()) == ["BLOCK", "CLEAR", "CLEAR", "CLEAR", "CLEAR", "HOLD"]
+    assert sorted(d["decision"] for d in decisions.values()) == ["BLOCK", "BLOCK", "CLEAR", "CLEAR", "CLEAR", "CLEAR", "HOLD"]
     ready = decisions["FD-8841"]
     assert "NOT paid" in ready["next_step"] and "Bank of Cyprus" in ready["next_step"]
     held = decisions["CB-2026-118"]
@@ -297,9 +297,9 @@ def test_list_invoices_can_keep_only_open_or_paid_invoices_or_one_supplier(busin
     maria = tokens["maria"]
     everything = call(app, "list_invoices", {}, token=maria).structured_content
     open_only = call(app, "list_invoices", {"status": "open"}, token=maria).structured_content
-    assert len(everything["invoices"]) == 6 == everything["total_invoices"]
-    assert open_only["total_invoices"] == 6 and open_only["filter"]["status"] == "open"
-    assert all(i["status"] != "paid" for i in open_only["invoices"]) and len(open_only["invoices"]) == 6
+    assert len(everything["invoices"]) == 7 == everything["total_invoices"]
+    assert open_only["total_invoices"] == 7 and open_only["filter"]["status"] == "open"
+    assert all(i["status"] != "paid" for i in open_only["invoices"]) and len(open_only["invoices"]) == 7
     one = call(app, "list_invoices", {"supplier": "coffee"}, token=maria).structured_content["invoices"]
     assert {i["invoice_no"] for i in one} == {"CB-2026-118", "CB-2026-119"}
     assert "Do not repeat the card" in everything["note"]

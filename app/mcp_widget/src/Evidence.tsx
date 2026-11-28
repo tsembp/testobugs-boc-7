@@ -110,7 +110,7 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
         <>
           {findings.length > 0 && showMarks && (
             <div className="chips" role="group" aria-label="Findings">
-              {findings.map((finding, index) => (
+              {findings.map((finding, index) => ({ finding, index })).filter(({ finding, index }) => findings.findIndex((other) => other.kind === finding.kind) === index).map(({ finding, index }) => (
                 <button key={index} className={`chip k-${finding.kind}`} aria-pressed={index === selected} onClick={() => choose(index)}>
                   <i />{KIND_LABEL[finding.kind]}
                 </button>

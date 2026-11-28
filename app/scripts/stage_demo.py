@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     already = {p["review"]["invoice_no"] for p in existing["payments"]}
     print(f"{len(invoices)} invoices for {args.owner}:")
     for invoice in invoices:
-        if invoice["invoice_no"] == FAKE:
+        if invoice["invoice_no"] == FAKE or invoice["has_hidden_text"]:  # every tricked invoice is left for the live prompt
             print(f"  {invoice['invoice_no']:13} left alone for the live demo")
             continue
         if invoice["invoice_no"] in already:

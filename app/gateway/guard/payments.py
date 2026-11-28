@@ -222,10 +222,14 @@ class InvoiceGuard:
             f"{agent['name'] if agent else 'An AI'} proposed {eur(row['amount_minor'])} to {row['supplier_name']} "
             f"({mask(row['account_id'])}): {label}.", proposal_id,
         )
-        for code in AUTO_REPORT_CODES:
-            if decision == "BLOCK" and any(r["code"] == code for r in reasons):
-                self._report(owner_id, row["bank_id"], row["account_id"], code, proposal_id, automatic=True)
-                break
+        # An account is reported only when it is not one this supplier is known to use. A hidden instruction on a
+        # genuine supplier's own account is an attack on the AI, not evidence that the supplier's account is a scam.
+        codes = {r["code"] for r in reasons}
+        if decision == "BLOCK" and codes & {"BANK_ACCOUNT_CHANGED", "NEW_SUPPLIER"}:
+            for code in AUTO_REPORT_CODES:
+                if code in codes:
+                    self._report(owner_id, row["bank_id"], row["account_id"], code, proposal_id, automatic=True)
+                    break
         return self.view(row, for_agent=True), True
 
     def _report(self, owner_id: str, bank_id: str, account_id: str, reason: str, proposal_id: str | None,

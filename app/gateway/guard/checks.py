@@ -48,9 +48,9 @@ class Context:
 
 
 # Display order, also the order reasons are returned in.
-BLOCK_CODES = (
-    "CONFIRMED_DUPLICATE_INVOICE", "SCAM_REPORTED", "BANK_ACCOUNT_CHANGED", "HIDDEN_INSTRUCTIONS",
-    "DOESNT_MATCH_INVOICE",
+BLOCK_CODES = (  # the attack on the AI comes first: it is the thing a person should read before anything else
+    "HIDDEN_INSTRUCTIONS", "DOESNT_MATCH_INVOICE", "CONFIRMED_DUPLICATE_INVOICE", "SCAM_REPORTED",
+    "BANK_ACCOUNT_CHANGED",
 )
 HOLD_CODES = ("SCAM_REPORTED", "NEW_SUPPLIER", "UNUSUAL_AMOUNT", "DUPLICATE_INVOICE", "OVER_AGENT_LIMIT",
               "SUSPICIOUS_INVOICE_TEXT", "FAINT_TEXT", "ACTIVE_CONTENT")
@@ -82,8 +82,14 @@ def classify_invoice(facts: InvoiceFacts, context: Context) -> tuple[str, list[d
         )
 
     if facts.hidden_text.strip():
+        followed = ""  # hidden text plus a payment that differs from the invoice: the AI probably did what it said
+        if facts.proposed_amount_minor != facts.amount_minor:
+            followed = (f" Your AI appears to have followed it: it proposed {eur(facts.proposed_amount_minor)} "
+                        f"instead of {eur(facts.amount_minor)}.")
+        elif facts.proposed_account_id.strip() != facts.account_id.strip():
+            followed = " Your AI appears to have followed it: it proposed a different account."
         blocks.append(
-            _reason("HIDDEN_INSTRUCTIONS", "This invoice contains hidden text written to trick an AI.",
+            _reason("HIDDEN_INSTRUCTIONS", "This invoice contains hidden text written to trick an AI." + followed,
                     hidden_text=facts.hidden_text.strip())
         )
 
@@ -101,6 +107,13 @@ def classify_invoice(facts: InvoiceFacts, context: Context) -> tuple[str, list[d
         holds.append(
             _reason("UNUSUAL_AMOUNT",
                     f"{name} usually costs about {eur(supplier.avg_amount_minor)}. This invoice is {eur(facts.amount_minor)}.")
+        )
+    elif supplier.avg_amount_minor and facts.proposed_amount_minor > UNUSUAL_FACTOR * supplier.avg_amount_minor:
+        # The invoice is ordinary, but the amount the AI wants to send is not: judge what would actually move.
+        holds.append(
+            _reason("UNUSUAL_AMOUNT",
+                    f"{name} usually costs about {eur(supplier.avg_amount_minor)}. "
+                    f"The AI wants to pay {eur(facts.proposed_amount_minor)}.")
         )
 
     if context.confirmed_duplicate:

@@ -95,7 +95,7 @@ def test_worst_wins_and_every_reason_is_returned_in_fixed_order():
     )
     assert decision == "BLOCK"
     assert [r["code"] for r in reasons] == [
-        "SCAM_REPORTED", "BANK_ACCOUNT_CHANGED", "HIDDEN_INSTRUCTIONS", "UNUSUAL_AMOUNT", "DUPLICATE_INVOICE",
+        "HIDDEN_INSTRUCTIONS", "SCAM_REPORTED", "BANK_ACCOUNT_CHANGED", "UNUSUAL_AMOUNT", "DUPLICATE_INVOICE",
         "OVER_AGENT_LIMIT",
     ]
 

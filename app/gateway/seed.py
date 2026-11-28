@@ -12,7 +12,9 @@ from gateway.suppliers import SupplierRepository
 
 # What a hosted copy shows the moment it wakes up: two payments ready, one held, one blocked. The other invoices stay
 # unproposed, so a live prompt can propose them.
-STAGED = ("PS-2207", "FD-8841", "CB-2026-118", "CB-2026-119")
+STAGED = ("PS-2207", "FD-8841", "CB-2026-118", "FV-5571")
+# The staged AI obeyed the hidden instruction on FV-5571, so it proposes the injected amount, not the invoice's.
+OBEYED = {"FV-5571": 500000}
 
 
 def stage_proposals(*, guard, invoices, identity, owner_id: str = "maria") -> list[str]:
@@ -27,7 +29,8 @@ def stage_proposals(*, guard, invoices, identity, owner_id: str = "maria") -> li
         if invoice is None:
             continue
         view, _ = guard.propose(owner_id, agent_id, f"staged-{invoice['invoice_id']}", invoice_id=invoice["invoice_id"],
-                                recipient_account_id=invoice["account_id"], amount_minor=invoice["amount_minor"])
+                                recipient_account_id=invoice["account_id"],
+                                amount_minor=OBEYED.get(number, invoice["amount_minor"]))
         done.append(f"{number}:{view['decision']}")
     return done
 
