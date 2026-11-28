@@ -18,12 +18,12 @@ The owner's work is: **drop the PDFs in, then approve at the bank.** Entoli read
 
 **1. Problem (20 s).** AI assistants are starting to read invoices and prepare payments. An invoice is untrusted input: hidden text, a changed bank account, a fake "our details changed" notice. If the AI can be fooled and the AI can pay, money moves. *We separate those two things.*
 
-**2. Live demo (60 s).** Follow `docs/demo-script.md`. Claude is asked to deal with the invoices. Entoli splits them into Ready, Held and Blocked. The fake invoice with white hidden text is blocked and the owner sees the evidence. An unusual but honest €3,500 invoice is only held. A Paid card shows a real sandbox payment that a human authorised.
+**2. Live demo (60 s).** Follow `docs/demo-script.md`: all in the Claude window, with one hop to the bank's own page. Claude is asked to deal with two invoices. Entoli splits them into Ready, Held and Blocked. The fake invoice with white hidden text is blocked and the owner sees the evidence. An unusual but honest €3,500 invoice is only held. A Paid card shows a real sandbox payment that a human authorised.
 
 **3. How it works (40 s). Three layers, none of them AI.**
 - The AI can only propose. It cannot approve, pay, or change a supplier's bank details, and it never receives the invoice text.
 - Fixed checks decide: nine rules, plus text checks, compare each payment with the owner's saved suppliers, the invoice Entoli read itself, and a shared scam list.
-- A human authorises at the bank with BoC's own login and OTP, as EU strong authentication requires. Entoli never sees the code.
+- A human authorises at the bank with BoC's own login and OTP, as EU strong authentication requires. The AI can hand the owner a one-time link, but only the owner's bank login can authorise. Entoli never sees the code.
 
 **4. Technology and integration (30 s).**
 - BoC sandbox: token, JWS signing, payment initiation, the customer authorisation redirect with a one-time state bound to the browser, execution to a bank reference (**live, sandbox**).

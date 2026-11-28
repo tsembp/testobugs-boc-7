@@ -47,6 +47,7 @@ def test_exposes_only_read_propose_and_status_tools(gateway):
 
     assert asyncio.run(run()) == {
         "list_invoices", "read_invoice", "propose_payment", "propose_purchase", "get_payment_status",
+        "get_approval_link",
     }
 
 
@@ -203,3 +204,31 @@ def test_mcp_cannot_reach_another_business(business):
     proposed = call(app, "propose_payment", {"invoice_id": maria_invoice["invoice_id"], "recipient_account_id": "x",
                                              "amount_minor": 1}, token=tokens["nikos"])
     assert proposed.is_error
+
+
+def test_the_ai_gets_an_approval_link_for_a_ready_payment_and_is_told_it_cannot_approve(business):
+    app, tokens = business
+    maria = tokens["maria"]
+    ok = invoice_by_no(app, maria, "EP-1932")
+    proposed = call(app, "propose_payment", {"invoice_id": ok["invoice_id"], "recipient_account_id": ok["account_id"],
+                                             "amount_minor": ok["amount_minor"]}, token=maria).structured_content
+    assert "get_approval_link" in proposed["next_step"]
+    link = call(app, "get_approval_link", {"proposal_id": proposed["proposal_id"]}, token=maria)
+    assert not link.is_error and link.structured_content["url"].startswith("http://localhost:8000/approve/")
+    assert "ask them to open it" in link.structured_content["next_step"] and "paid until it says so" in link.structured_content["next_step"]
+    bad = invoice_by_no(app, maria, "CB-2026-119")
+    blocked = call(app, "propose_payment", {"invoice_id": bad["invoice_id"], "recipient_account_id": bad["account_id"],
+                                            "amount_minor": bad["amount_minor"]}, token=maria).structured_content
+    refused = call(app, "get_approval_link", {"proposal_id": blocked["proposal_id"]}, token=maria)
+    assert refused.is_error and "blocked" in refused.content[0].text
+
+
+def test_the_tool_list_has_a_link_tool_but_nothing_that_approves_or_pays(gateway):
+    async def run():
+        server = create_server(gateway_url="http://gateway", agent_token=AGENT_TOKEN, transport=httpx.ASGITransport(app=gateway))
+        async with Client(server) as client:
+            return {tool.name for tool in (await client.list_tools()).tools}
+
+    names = asyncio.run(run())
+    assert "get_approval_link" in names
+    assert not any(word in name for name in names for word in ("approve_payment", "pay_", "execute", "release", "decision"))

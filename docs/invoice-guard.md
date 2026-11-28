@@ -65,6 +65,9 @@ The owner drops PDFs onto the Invoices screen. Entoli parses supplier, number, b
 | `GET /v1/payments/{id}` | owner or its agent | one payment (invoice or hotel) |
 | `POST /v1/payments/{id}/decision` | owner | `{"action":"approve"\|"reject"}` |
 | `POST /v1/payments/{id}/report-scam` | owner | report the account |
+| `POST /v1/payments/{id}/approval-link` | agent | a one-time link for the owner (Ready payments only; held ones after the owner's decision; never blocked) |
+| `GET /approve/{token}` | the link | rechecks, starts the bank payment, redirects to BoC. Works once, expires in 10 minutes. |
+| `GET /v1/bank/done/{id}` | browser | plain page after the bank: payment completed, waiting, or not paid |
 | `POST /v1/payments/{id}/accept-account-change` | owner | confirm a real bank change for a blocked invoice |
 | `POST /v1/payments/{id}/withdraw-report` | owner | withdraw your own scam report |
 | `GET /v1/activity` | owner | timeline |
@@ -81,6 +84,9 @@ Off localhost only `/mcp` and `/health` answer (`ENTOLI_ALLOW_REMOTE_UI=1` lifts
 ## MCP tools
 
 `list_invoices`, `read_invoice`, `propose_payment`, `get_payment_status`, plus the legacy `propose_purchase`. Results include a plain-language `explanation` and `next_step`. Invoice text, including hidden text, is described to the AI as untrusted data.
+
+## The approval link
+The AI tool `get_approval_link` asks for a one-time link and the AI shows it to the owner in the chat. The link is stored only as a hash, works once, expires after 10 minutes, and is rechecked when opened (a payment that became blocked or held in between is refused). It carries no amount or account: the bank page shows the values Entoli froze. Opening it does not authorise anything; the owner still logs in and confirms at the bank. It only works on the owner's own address (`ENTOLI_OWNER_URL`, default `http://localhost:8000`), never through the public tunnel.
 
 ## What the AI can and cannot see
 The AI never receives the text of an invoice or any hidden or faint text, because that text can carry instructions aimed at it. Invoice reads and payment results give it structured fields, reason codes and warning flags only. The owner sees the evidence in the app.

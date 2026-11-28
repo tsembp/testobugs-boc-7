@@ -1,6 +1,8 @@
 """Invoice payments: propose, check, owner decision, recheck before the bank, and scam reporting."""
 
+import hashlib
 import json
+import secrets
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -315,6 +317,45 @@ class InvoiceGuard:
         self.activity.add(owner_id, "report_withdrawn",
                           f"You withdrew your scam report on account {mask(row['account_id'])}.", proposal_id)
         return self.view(self._row(owner_id, proposal_id))
+
+    # -- one-time approval links (the AI hands the owner a link; only the owner can authorise at the bank) -------
+    LINK_LIFETIME_SECONDS = 600
+
+    def create_approval_link(self, owner_id: str, agent_id: str, proposal_id: str) -> str:
+        row = self._row(owner_id, proposal_id, agent_id)
+        if row is None:
+            raise HTTPException(404, "Payment not found.")
+        if self.attempts.status_for(proposal_id)["payment_status"] != "NOT_STARTED":
+            raise HTTPException(409, "This payment has already been started or paid.")
+        if row["decision"] == "BLOCK":
+            raise HTTPException(409, "A blocked payment can never be approved.")
+        if row["owner_decision"] in ("rejected", "resolved"):
+            raise HTTPException(409, "The owner already dealt with this payment.")
+        if row["decision"] == "HOLD" and row["owner_decision"] != "approved":
+            raise HTTPException(409, "This payment is held. The owner has to decide in Entoli first.")
+        token = secrets.token_urlsafe(32)
+        with session(self.db_path) as db:
+            db.execute(
+                "INSERT INTO approval_links (token_hash, owner_id, proposal_id, expires_at, used, created_at)"
+                " VALUES (?, ?, ?, ?, 0, ?)",
+                (hashlib.sha256(token.encode()).hexdigest(), owner_id, proposal_id,
+                 time.time() + self.LINK_LIFETIME_SECONDS, now_iso()),
+            )
+        self.activity.add(owner_id, "approval_link",
+                          f"A one-time link to approve {eur(row['amount_minor'])} to {row['supplier_name']} was created for you.",
+                          proposal_id)
+        return token
+
+    def consume_approval_link(self, token: str) -> tuple[str, str] | None:
+        """Single use. Returns (owner_id, proposal_id), or None if unknown, used or expired."""
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        with session(self.db_path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM approval_links WHERE token_hash = ?", (digest,)).fetchone()
+            if row is None or row["used"] or row["expires_at"] < time.time():
+                return None
+            db.execute("UPDATE approval_links SET used = 1 WHERE token_hash = ?", (digest,))
+        return row["owner_id"], row["proposal_id"]
 
     # -- bank handoff -----------------------------------------------------------------
     def approvable(self, proposal_id: str, owner_id: str) -> Approvable | None:

@@ -44,7 +44,7 @@ STATUS_MEANING = {
 INVOICE_STATE = {
     "ready": (
         "Entoli's checks passed. It is NOT paid. Only the owner can pay it, with one approval at Bank of Cyprus. "
-        "Tell the owner it is ready in Entoli."
+        "Call get_approval_link and give the owner the link."
     ),
     "needs_you": (
         "Entoli is holding this payment for the owner's decision. Do not retry it. "
@@ -133,7 +133,7 @@ def create_server(
         ),
     )
 
-    async def call(method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+    async def call(method: str, path: str, *, pass_detail: bool = False, **kwargs: Any) -> dict[str, Any]:
         token = provider()
         if not token:
             raise ToolError(errors[401])
@@ -145,6 +145,13 @@ def create_server(
             except httpx.HTTPError as exc:
                 raise ToolError(f"Could not reach the Entoli gateway at {gateway_url} ({type(exc).__name__}).") from None
         if response.status_code >= 400:
+            if pass_detail:
+                try:
+                    detail = response.json().get("detail")
+                except ValueError:
+                    detail = None
+                if isinstance(detail, str):
+                    raise ToolError(detail)
             message = errors.get(response.status_code, f"The gateway returned HTTP {response.status_code}.")
             raise ToolError(message)
         return response.json()
@@ -225,6 +232,22 @@ def create_server(
         key = idempotency_key or _default_key(payload)
         body = await call("POST", "/v1/payments", json=payload, headers={"Idempotency-Key": key})
         return _explain(body)
+
+    @server.tool(
+        description=(
+            "Get a one-time link for the owner to approve a READY payment at Bank of Cyprus. Show the link to the "
+            "owner. You cannot approve or pay: the owner must open it, log in at the bank and confirm there. "
+            "It works once and expires in 10 minutes. Held payments need the owner's decision in Entoli first; "
+            "blocked payments can never be approved."
+        ),
+    )
+    async def get_approval_link(proposal_id: str) -> dict[str, Any]:
+        body = await call("POST", f"/v1/payments/{quote(proposal_id, safe='')}/approval-link", pass_detail=True)
+        body["next_step"] = (
+            "Show this link to the owner and ask them to open it, log in at Bank of Cyprus and confirm. "
+            "Afterwards call get_payment_status to confirm it went through. Do not claim it is paid until it says so."
+        )
+        return body
 
     @server.tool(
         description=(

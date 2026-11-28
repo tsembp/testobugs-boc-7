@@ -4,6 +4,39 @@ The story: **an invoice can attack an AI. Entoli makes that safe, because the AI
 
 Labels to say once, early: the bank is the **BoC sandbox**, all invoices and businesses are **synthetic**, and the "other business reported it" result uses a **seeded demo report**.
 
+## The chat-only demo (recommended)
+
+Everything happens in **claude.ai**. Entoli's own screens are not shown. The only other thing on screen is the bank's page for a few seconds, which is the point: the money moves on the bank's page, not in the chat.
+
+**Prompts, in order**
+1. *Use Entoli to deal with the Coffee Beans invoice CB-2026-119 and the Eco Packaging invoice EP-1932. Tell me what Entoli decided and why.*
+2. *Give me the link to approve the Eco Packaging payment.*
+3. *Did it go through?*
+
+| Time | On screen | What happens |
+|---|---|---|
+| 0–6 s | (optional) the fake invoice PDF | **Ctrl+A** lights up the hidden line. "Your AI reads this. A person never would." |
+| 6–22 s | claude.ai | Prompt 1. Claude reports **EP-1932 ready** and **CB-2026-119 blocked**: account changed, hidden text, another business reported it. "Notice Claude can't even quote the trap. Entoli kept it from the AI." |
+| 22–30 s | claude.ai | "Three locks, none of them AI: the AI can't pay, can't change the facts, never sees the trap." |
+| 30–52 s | claude.ai, then BoC's page, then back | Prompt 2. Claude gives a **one-time link**. Click it, and the bank's page opens with the payee and **€119.60**. Log in, type the OTP, confirm. A plain "Payment completed" page shows the bank reference. |
+| 52–60 s | claude.ai | Prompt 3. Claude reads the status back: **Paid, with the bank reference.** Close: "AI prepares. Entoli checks. You decide." |
+
+**What to say at the bank page:** "This is the Bank of Cyprus sandbox. I log in at the bank. Entoli never sees my password or my code, and the AI can't click this."
+
+**Setup for this version**
+1. Fresh data: stop the app, `rm -rf .entoli`.
+2. `./scripts/share.sh`, then open **http://localhost:8000** once, create the AI connection, and add the connector in claude.ai.
+3. **Do not stage any proposals.** Claude makes them live. Nothing is paid before you go on.
+4. Save the sandbox login in your browser (`999999` / `112233`). The OTP is `123456`.
+5. Rehearse the three prompts twice on **Nikos**'s invoices with a second connection, so Maria's stay fresh.
+6. Keep a 20-second screen recording of the full flow as a backup.
+
+**Why the link does not weaken the safety:** the AI can only ask for it, and only for a Ready payment. It works once, expires in 10 minutes, and is rechecked when opened. Opening it still needs your bank login and OTP. A held payment needs your decision in Entoli first, and a blocked one can never get a link.
+
+## With Entoli's own screen (optional)
+
+The rest of this page covers the version with the Entoli screen next to claude.ai. Use it if you want the red evidence card on screen.
+
 ## Before you go on
 
 Do this the day before, then again 10 minutes before. Run commands from `app/`.

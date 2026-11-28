@@ -564,3 +564,92 @@ def test_web_app_never_passes_a_possibly_empty_child_straight_to_replace_childre
     script = world.client.get("/app/app.js").text
     offenders = [line.strip()[:90] for line in script.splitlines() if ".replaceChildren(" in line and ": null" in line]
     assert offenders == []
+
+
+# -- one-time approval links: chat-first, the bank stays the authority --------------------------------------------
+
+
+def make_link(world, ai, number="EP-1932", **kw):
+    proposed = world.propose(ai, MARIA, number, **kw).json()
+    return proposed, world.client.post(f"/v1/payments/{proposed['proposal_id']}/approval-link", headers=ai)
+
+
+def test_the_ai_can_get_a_link_only_for_a_ready_payment_and_the_link_is_not_stored_in_clear(world, tmp_path):
+    ai, _ = world.agent()
+    proposed, link = make_link(world, ai)
+    assert link.status_code == 200 and link.json()["url"].startswith("http://localhost:8000/approve/")
+    token = link.json()["url"].rsplit("/", 1)[1]
+    assert token.encode() not in (tmp_path / "t.sqlite3").read_bytes()
+    assert world.client.post(f"/v1/payments/{proposed['proposal_id']}/approval-link", headers=MARIA).status_code == 403  # owner token
+    other, _ = world.agent(name="Other")
+    assert world.client.post(f"/v1/payments/{proposed['proposal_id']}/approval-link", headers=other).status_code == 404
+    _, blocked = make_link(world, ai, "CB-2026-119")
+    assert blocked.status_code == 409 and "blocked" in blocked.json()["detail"]
+    held = world.propose(ai, MARIA, "CB-2026-118").json()
+    refused = world.client.post(f"/v1/payments/{held['proposal_id']}/approval-link", headers=ai)
+    assert refused.status_code == 409 and "held" in refused.json()["detail"]
+    world.client.post(f"/v1/payments/{held['proposal_id']}/decision", headers=MARIA, json={"action": "approve"})
+    assert world.client.post(f"/v1/payments/{held['proposal_id']}/approval-link", headers=ai).status_code == 200
+
+
+def test_opening_the_link_goes_to_the_bank_once_and_the_page_after_shows_paid(world):
+    ai, _ = world.agent()
+    proposed, link = make_link(world, ai)
+    path = "/approve/" + link.json()["url"].rsplit("/", 1)[1]
+    opened = world.client.get(path, follow_redirects=False)
+    assert opened.status_code == 303 and opened.headers["location"].startswith("https://sandbox-apis.bankofcyprus.com/authorize")
+    frozen = world.bank.started[0]
+    assert (frozen["amount_minor"], frozen["currency"]) == (11960, "EUR")  # the checked values, not anything from the link
+    again = world.client.get(path, follow_redirects=False)
+    assert again.status_code == 410 and "already used" in again.text and len(world.bank.started) == 1
+    state = parse_qs(urlsplit(opened.headers["location"]).query)["state"][0]
+    back = world.client.get("/v1/bank/callback", params={"state": state, "code": "x"}, follow_redirects=False)
+    assert back.status_code == 303
+    landing = world.client.get(back.headers["location"], headers={"Accept": "text/html"}, follow_redirects=False)
+    assert landing.status_code == 303 and landing.headers["location"] == f"/v1/bank/done/{proposed['proposal_id']}"
+    page = world.client.get(landing.headers["location"])
+    assert page.status_code == 200 and "Payment completed" in page.text and "BANKREF-1" in page.text
+    assert world.view(MARIA, proposed["proposal_id"])["state"] == "paid"
+
+
+def test_an_expired_or_unknown_link_does_nothing(world):
+    ai, _ = world.agent()
+    _, link = make_link(world, ai)
+    token = link.json()["url"].rsplit("/", 1)[1]
+    import sqlite3
+    with sqlite3.connect(world.app.state.invoice_guard.db_path) as db:
+        db.execute("UPDATE approval_links SET expires_at = 0")
+    assert world.client.get("/approve/" + token, follow_redirects=False).status_code == 410
+    assert world.client.get("/approve/not-a-real-token", follow_redirects=False).status_code == 410
+    assert world.bank.started == []
+
+
+def test_the_checks_run_again_when_the_link_is_opened(world):
+    ai, _ = world.agent()
+    _, link = make_link(world, ai, "FD-8841")
+    invoice = world.invoices(MARIA)["FD-8841"]
+    world.app.state.scam.report("kiosk", "BCYPCY2N", invoice["account_id"], "TEST")  # reported after the link was made
+    opened = world.client.get("/approve/" + link.json()["url"].rsplit("/", 1)[1], follow_redirects=False)
+    assert opened.status_code == 409 and "Something changed" in opened.text and world.bank.started == []
+
+
+def test_links_only_work_on_the_owners_own_address_unless_remote_use_is_allowed(world):
+    ai, _ = world.agent()
+    _, link = make_link(world, ai)
+    token = link.json()["url"].rsplit("/", 1)[1]
+    assert world.client.get("/approve/" + token, headers={"Host": "abc.trycloudflare.com"}, follow_redirects=False).status_code == 404
+    assert world.bank.started == []
+    assert world.client.get("/approve/" + token, follow_redirects=False).status_code == 303  # the token was not used up by the refusal
+
+
+def test_opening_a_link_without_a_configured_bank_says_so(tmp_path):
+    app = create_app(db_path=tmp_path / "nb.sqlite3", owner_tokens=TOKENS, seed_demo=True, flag_secret=b"s")
+    client = TestClient(app, base_url="http://localhost:8000")
+    agent, token = app.state.identity.create_agent("maria", "AI", None)
+    ai = bearer(token)
+    invoice = next(i for i in client.get("/v1/invoices", headers=ai).json()["invoices"] if i["invoice_no"] == "EP-1932")
+    proposed = client.post("/v1/invoice-payments", headers={**ai, "Idempotency-Key": "k"}, json={
+        "invoice_id": invoice["invoice_id"], "recipient_account_id": invoice["account_id"], "amount_minor": invoice["amount_minor"]}).json()
+    url = client.post(f"/v1/payments/{proposed['proposal_id']}/approval-link", headers=ai).json()["url"]
+    page = client.get("/approve/" + url.rsplit("/", 1)[1], follow_redirects=False)
+    assert page.status_code == 503 and "not configured" in page.text
