@@ -368,7 +368,10 @@ class InvoiceGuard:
             decision, reasons, _ = self._classify(
                 db, owner_id, row["agent_id"], facts, invoice["supplier_id"] if invoice else None, proposal_id
             )
-            worse = decision == "BLOCK" or (decision == "HOLD" and row["decision"] == "CLEAR")
+            # DUPLICATE_INVOICE only reflects another open proposal; a real duplicate becomes a BLOCK.
+            seen = {reason["code"] for reason in json.loads(row["reasons"] or "[]")} | {"DUPLICATE_INVOICE"}
+            new_hold = decision == "HOLD" and any(reason["code"] not in seen for reason in reasons)
+            worse = decision == "BLOCK" or (decision == "HOLD" and (row["decision"] == "CLEAR" or new_hold))
             if worse:
                 db.execute(
                     "UPDATE invoice_payments SET decision = ?, reasons = ?, owner_decision = NULL WHERE proposal_id = ?",

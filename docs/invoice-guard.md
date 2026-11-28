@@ -43,7 +43,7 @@ Auto-report: a BLOCK for `BANK_ACCOUNT_CHANGED` or `HIDDEN_INSTRUCTIONS` adds th
 2. CLEAR: owner presses **Approve at Bank of Cyprus** → `start-approval`.
 3. HOLD: owner approves or rejects (`/decision`). Approved HOLD joins step 2.
 4. BLOCK: can never be approved. `start-approval` refuses it.
-5. `start-approval` re-runs every check. If the account was reported or the supplier's account changed in between, it refuses (409) and the payment shows the new decision.
+5. `start-approval` re-runs every check. If the account was reported or the supplier's account changed in between, it refuses (409) and the payment shows the new decision. An owner-approved HOLD is also sent back to **Needs you** (approval cleared) when the re-run adds a hold reason the owner had not seen, such as a scam report that arrived after approval. `DUPLICATE_INVOICE` is exempt: it only reflects another open proposal.
 6. The existing BoC flow runs: initiate, owner login and OTP at BoC, callback with one-time state bound to the browser, execute once. Amount, recipient and `ENTOLI-<hash>` reference are frozen in `bank_attempts`.
 7. `COMPLETED` is recorded only on bank confirmation (`CPLT`) and the invoice becomes `paid`.
 

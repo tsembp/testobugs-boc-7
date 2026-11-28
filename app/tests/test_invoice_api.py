@@ -401,6 +401,30 @@ def test_checks_run_again_before_the_bank_when_the_account_is_reported_in_betwee
     assert world.bank.started == []
 
 
+def test_an_approved_hold_is_sent_back_when_a_new_hold_reason_appears_before_the_bank(world):
+    ai, _ = world.agent()
+    held = world.propose(ai, MARIA, "CB-2026-118").json()
+    assert [r["code"] for r in held["reasons"]] == ["UNUSUAL_AMOUNT"]
+    world.client.post(f"/v1/payments/{held['proposal_id']}/decision", headers=MARIA, json={"action": "approve"})
+    invoice = world.invoices(MARIA)["CB-2026-118"]
+    world.app.state.scam.report("kiosk", "BCYPCY2N", invoice["account_id"], "TEST")  # one other business
+    refused = world.start(held["proposal_id"])
+    assert refused.status_code == 409 and "Something changed" in refused.json()["detail"]
+    assert world.bank.started == []
+    sent_back = world.view(MARIA, held["proposal_id"])
+    assert sent_back["state"] == "needs_you"
+    assert {r["code"] for r in sent_back["reasons"]} == {"UNUSUAL_AMOUNT", "SCAM_REPORTED"}
+    world.client.post(f"/v1/payments/{held['proposal_id']}/decision", headers=MARIA, json={"action": "approve"})
+    assert world.start(held["proposal_id"]).status_code == 200  # the owner has now seen every reason
+
+
+def test_an_approved_hold_with_unchanged_reasons_still_reaches_the_bank(world):
+    ai, _ = world.agent()
+    held = world.propose(ai, MARIA, "CB-2026-118").json()
+    world.client.post(f"/v1/payments/{held['proposal_id']}/decision", headers=MARIA, json={"action": "approve"})
+    assert world.start(held["proposal_id"]).status_code == 200
+
+
 def test_owner_can_report_a_scam_and_it_blocks_their_own_next_payment(world):
     ai, _ = world.agent()
     held = world.propose(ai, MARIA, "CB-2026-118").json()
