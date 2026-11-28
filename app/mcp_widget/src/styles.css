@@ -79,7 +79,7 @@ button { font: inherit; cursor: pointer; }
 .sheet.edge-bad .reasons li::before { background: var(--color-bad); }
 .sheet.edge-ready .reasons li::before { background: var(--color-brand); }
 
-.hidden-box { margin: 0 0 14px; padding: 12px 14px; border: 1px dashed rgba(178, 58, 42, .55); border-radius: 12px; background: repeating-linear-gradient(-45deg, var(--hb1) 0 10px, var(--hb2) 10px 20px); font-size: 13px; line-height: 20px; word-break: break-word; }
+.hidden-box { margin: 0 0 14px; padding: 12px 14px; border: 1.5px dashed var(--color-bad); border-radius: 12px; background: transparent; font-size: 13px; line-height: 20px; word-break: break-word; }
 .hidden-box strong { display: block; color: var(--color-bad); margin-bottom: 2px; }
 .hidden-box .quote { font-family: var(--font-mono); font-size: 12px; }
 
