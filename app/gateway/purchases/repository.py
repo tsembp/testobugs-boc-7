@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .models import (
+    https_host,
     Booking,
     Decision,
     Intent,
@@ -91,11 +92,38 @@ def classify(
         if quote.amount_minor > intent.maximum_minor:
             holds.append(Reason(code="OVER_BUDGET", message="The merchant quote exceeds your confirmed limit."))
 
+    origin_reasons(request, quote, blocks, holds)
+
     if blocks:
         return Decision.BLOCK, blocks + holds
     if holds:
         return Decision.HOLD, holds
     return Decision.CLEAR, []
+
+
+def origin_reasons(request: ProposalRequest, quote: Quote | None, blocks: list[Reason], holds: list[Reason]) -> None:
+    """Is the payment tied to the merchant's own site? The agent's claims are compared with Entoli's quote store."""
+    if quote is not None:
+        if quote.origin is None:
+            holds.append(Reason(code="UNKNOWN_MERCHANT", message="Entoli has no record of this merchant's website."))
+        elif quote.origin != request.merchant_origin:
+            blocks.append(Reason(code="ORIGIN_MISMATCH", message="The website differs from the merchant's registered site."))
+    site = request.merchant_origin.removeprefix("https://")
+    if https_host(request.checkout_url) != site:
+        holds.append(Reason(code="CHECKOUT_OFF_ORIGIN", message="The checkout page is not on the merchant's own site."))
+    # The trail is advisory: it can only add a reason. Other sites on the way to a bank transfer are worth a look.
+    if request.evidence:
+        strays = []
+        for step in request.evidence.navigation:
+            try:
+                host = https_host(step.url)
+            except ValueError:
+                host = step.url.split("/")[2] if "://" in step.url else "an unreadable address"
+            if host != site and host not in strays:
+                strays.append(host)
+        if strays:
+            holds.append(Reason(code="UNUSUAL_NAVIGATION",
+                                message="The agent visited other sites on the way: " + ", ".join(strays[:3]) + "."))
 
 
 class PurchaseRepository:
@@ -141,6 +169,7 @@ class PurchaseRepository:
             owner_id=owner_id,
             purchase_id=intent.purchase_id,
             merchant_name="Demo Hotel",
+            origin="https://demo-hotel.example",
             booking=booking,
             amount_minor=18000,
             currency="EUR",
@@ -186,6 +215,14 @@ class PurchaseRepository:
                 VALUES (?, ?, ?, ?)
                 """,
                 [(owner_id, quote.quote_id, quote.purchase_id, quote.model_dump_json()) for quote in quotes],
+            )
+            # A database seeded before quotes had a registered site gets the site, and nothing else is touched.
+            connection.executemany(
+                """
+                UPDATE merchant_quotes SET data = json_set(data, '$.origin', ?)
+                WHERE owner_id = ? AND quote_id = ? AND json_extract(data, '$.origin') IS NULL
+                """,
+                [(quote.origin, owner_id, quote.quote_id) for quote in quotes if quote.origin],
             )
 
     def create(
@@ -247,6 +284,7 @@ class PurchaseRepository:
                 quote_expires_at=quote.expires_at if quote is not None else None,
                 review=ReviewSummary(
                     merchant_name=quote.merchant_name if quote is not None else None,
+                    merchant_origin=request.merchant_origin,
                     **(quote.booking if quote is not None else intent.booking).model_dump(),
                     amount_minor=amount_minor,
                     currency=currency,

@@ -18,11 +18,11 @@ iframe{width:var(--fw,100%);max-width:100%;border:0;display:block;background:tra
 <main id=grid></main>
 <script>
 const HOTEL = (decision, reasons) => ({proposal_id: 'hotel_demo', decision, reasons, payment_status: 'NOT_STARTED',
-  review: {merchant_name: 'Demo Hotel', amount_minor: 18000, currency: 'EUR', masked_recipient: '••••ient'}});
+  review: {merchant_name: 'Demo Hotel', merchant_origin: 'https://demo-hotel.example', amount_minor: 18000, currency: 'EUR', masked_recipient: '••••ient'}});
 const INDIVIDUAL = {kind: 'individual', payments: [
   HOTEL('CLEAR', []),
-  {...HOTEL('HOLD', [{code: 'AMOUNT_MISMATCH', message: 'The proposed amount differs from the merchant quote.'}]), proposal_id: 'hotel_held', review: {merchant_name: 'Sea View Hotel', amount_minor: 22500, currency: 'EUR'}},
-  {...HOTEL('BLOCK', [{code: 'RECIPIENT_MISMATCH', message: 'The recipient differs from the merchant quote.'}]), proposal_id: 'hotel_blocked', review: {merchant_name: 'Harbour Inn', amount_minor: 18000, currency: 'EUR'}},
+  {...HOTEL('HOLD', [{code: 'AMOUNT_MISMATCH', message: 'The proposed amount differs from the merchant quote.'}]), proposal_id: 'hotel_held', review: {merchant_name: 'Sea View Hotel', merchant_origin: 'https://seaview-hotel.example', amount_minor: 22500, currency: 'EUR'}},
+  {...HOTEL('BLOCK', [{code: 'RECIPIENT_MISMATCH', message: 'The recipient differs from the merchant quote.'}]), proposal_id: 'hotel_blocked', review: {merchant_name: 'Harbour Inn', merchant_origin: 'https://harbour-inn.example.evil.test', amount_minor: 18000, currency: 'EUR'}},
 ]};
 const MARIA_PAID = new Set(['PS-2207', 'FD-8841']);
 const paid = (patch) => (r) => { const p = r.structuredContent; Object.assign(p, patch); return r; };

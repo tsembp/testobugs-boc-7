@@ -9,6 +9,7 @@ from mcp_server import create_server
 
 AGENT_TOKEN = "agent-token-for-tests"
 RECIPIENT = {"recipient_bank_id": "BCYPCY2N", "recipient_account_id": "sandbox-hotel-recipient"}
+SITE = {"merchant_origin": "https://demo-hotel.example", "checkout_url": "https://demo-hotel.example/checkout/42"}
 
 
 @pytest.fixture
@@ -33,7 +34,7 @@ def call(gateway, tool, arguments, token=AGENT_TOKEN):
 
 
 def propose(gateway, quote="quote_hotel_01", amount=18000, **extra):
-    args = {"intent_id": "intent_hotel_01", "quote_id": quote, "amount_minor": amount, **RECIPIENT, **extra}
+    args = {"intent_id": "intent_hotel_01", "quote_id": quote, "amount_minor": amount, **RECIPIENT, **SITE, **extra}
     return call(gateway, "propose_purchase", args)
 
 
@@ -120,7 +121,7 @@ def test_unknown_proposal_and_bad_credentials_are_tool_errors_without_secrets(ga
 def test_owner_credential_cannot_propose(gateway):
     result = call(
         gateway, "propose_purchase",
-        {"intent_id": "intent_hotel_01", "quote_id": "quote_hotel_01", "amount_minor": 18000, **RECIPIENT},
+        {"intent_id": "intent_hotel_01", "quote_id": "quote_hotel_01", "amount_minor": 18000, **RECIPIENT, **SITE},
         token="owner-token-for-tests",
     )
 
@@ -373,3 +374,18 @@ def test_cancelling_from_the_chat_rejects_a_ready_or_held_proposal_but_not_a_blo
     assert call(app, "cancel_payment", {"proposal_id": blocked["proposal_id"]}, token=maria).is_error
     assert call(app, "cancel_payment", {"proposal_id": "nope"}, token=maria).is_error
     assert "do not ask the owner" not in str(done)  # the AI-safe view
+
+
+def test_purchase_proposals_need_the_site_and_the_trail_can_hold_one(gateway):
+    missing = call(gateway, "propose_purchase", {"intent_id": "intent_hotel_01", "quote_id": "quote_hotel_01",
+                                                 "amount_minor": 18000, **RECIPIENT})
+    assert missing.is_error  # merchant_origin and checkout_url are required
+    clean = propose(gateway, visited_urls=["https://demo-hotel.example/", "https://demo-hotel.example/checkout/42"])
+    assert clean.structured_content["decision"] == "CLEAR"
+    stray = propose(gateway, visited_urls=["https://demo-hotel.example/", "https://cheap-rooms.example/"],
+                    idempotency_key="trail-2")
+    assert stray.structured_content["decision"] == "HOLD"
+    assert [r["code"] for r in stray.structured_content["reasons"]] == ["UNUSUAL_NAVIGATION"]
+    lookalike = propose(gateway, merchant_origin="https://demo-hotel.example.evil.test",
+                        checkout_url="https://demo-hotel.example.evil.test/c", idempotency_key="origin-3")
+    assert lookalike.structured_content["decision"] == "BLOCK"

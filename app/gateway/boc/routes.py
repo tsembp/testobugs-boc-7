@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from gateway.auth import Actor, require_owner
 from gateway.boc.approvable import Approvable
 from gateway.boc.attempts import AttemptConflict
+from gateway.boc.bank_page import bank_page
 from gateway.boc.client import BocError
 from gateway.fmt import eur
 
@@ -249,26 +250,28 @@ def bank_done(proposal_id: str, request: Request):
         return _page("Not found", "This payment result is not available to this browser.", 404)
     status = result["payment_status"]
     if status == "COMPLETED":
-        return _page("Payment completed", "Your bank confirmed the transfer.", kind="ok", headline="Payment completed",
-                     reference=result.get("bank_reference"), closing="Back in Claude, the payment card updates by itself.",
-                     to=_paid_line(request, proposal_id, browser))
+        return bank_page("ok", "Payment completed", "Your payment has been sent.", status="Completed",
+                         details=_paid_details(request, proposal_id, browser), reference=result.get("bank_reference"),
+                         closing="Back in Claude, the payment card updates by itself.")
     if status in ("INITIATING", "AWAITING_BANK_APPROVAL", "EXECUTING"):
-        return _page("Waiting for the bank", "This page refreshes by itself.", kind="wait", refresh=True)
+        return bank_page("wait", "Processing your payment", "Please wait. This page refreshes by itself.",
+                         status="Processing", refresh=True)
     if status == "NEEDS_RECONCILIATION":
-        return _page("The bank did not confirm the payment", "Do not pay again until it has been checked.",
-                     kind="problem", closing="Tell the team. They will check it with the bank.")
-    return _page("Not paid", "The payment did not go through, and nothing was paid.", kind="bad",
-                 closing="You can ask Claude for a new approval link.")
+        return bank_page("problem", "We could not confirm the payment", "Do not pay again until it has been checked.",
+                         status="Needs checking", closing="Tell the team. They will check it with the bank.")
+    return bank_page("bad", "Payment not completed", "The payment did not go through, and nothing was paid.",
+                     status="Not paid", closing="You can ask your AI for a new approval link.")
 
 
-def _paid_line(request: Request, proposal_id: str, browser: str) -> str | None:
-    """'EUR 580.00 to Pastry Supplies Cyprus', when the payment belongs to an invoice."""
+def _paid_details(request: Request, proposal_id: str, browser: str) -> list[tuple[str, str, str]]:
+    """Amount, payee and invoice of an invoice payment, as page rows. A purchase proposal has none of these here."""
     attempt = request.app.state.attempts.browser_attempt(proposal_id, _digest(browser))
     view = attempt and request.app.state.invoice_guard.get_for_actor(attempt.owner_id, proposal_id, None)
     review = view and view.get("review")
     if not review:
-        return None
-    return f"{eur(review['amount_minor'])} to {review['supplier_name']} · {review['invoice_no']}"
+        return []
+    return [("Amount", f"\u20ac{review['amount_minor'] / 100:,.2f}", "amount"),
+            ("Paid to", review["supplier_name"], ""), ("Invoice", review["invoice_no"], "")]
 
 
 @router.get("/v1/bank/callback", include_in_schema=False)
