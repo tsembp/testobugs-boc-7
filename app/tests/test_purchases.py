@@ -17,11 +17,15 @@ RECIPIENT = "synthetic-account-4321"
 NOW = datetime(2026, 11, 27, 18, tzinfo=timezone.utc)
 
 
-def proposal(quote_id="quote_hotel_01", amount=18000, account=RECIPIENT):
+def proposal(quote_id="quote_hotel_01", amount=18000, account=RECIPIENT, *,
+             origin="https://demo-hotel.example", checkout="https://demo-hotel.example/checkout/42", visited=None):
     return ProposalRequest.model_validate(
         {
             "intent_id": "intent_hotel_01",
             "quote_id": quote_id,
+            "merchant_origin": origin,
+            "checkout_url": checkout,
+            **({"evidence": {"navigation": [{"url": url} for url in visited]}} if visited else {}),
             "proposed_payment": {
                 "recipient": {"bank_id": "BCYPCY2N", "account_id": account},
                 "amount_minor": amount,
@@ -222,3 +226,54 @@ def test_seeded_recipient_cannot_silently_change(repo):
 
     saved, _ = repo.create(OWNER, AGENT, "original-still-valid", proposal())
     assert saved.decision == "CLEAR"
+
+
+# -- the payment must be tied to the merchant's own site ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("submitted", "decision", "codes"),
+    [
+        (proposal(origin="https://Demo-Hotel.example/"), "CLEAR", set()),  # the same site, spelled differently
+        (proposal(origin="https://demo-hotel.example.evil.test", checkout="https://demo-hotel.example.evil.test/c"),
+         "BLOCK", {"ORIGIN_MISMATCH"}),
+        (proposal(origin="https://demo-hotel.example:8443", checkout="https://demo-hotel.example:8443/c"),
+         "BLOCK", {"ORIGIN_MISMATCH"}),
+        (proposal(origin="https://demo-hotel.example.evil.test"), "BLOCK", {"ORIGIN_MISMATCH", "CHECKOUT_OFF_ORIGIN"}),
+        (proposal(checkout="https://pay.other.example/checkout/42"), "HOLD", {"CHECKOUT_OFF_ORIGIN"}),
+        (proposal(visited=["https://demo-hotel.example/", "https://demo-hotel.example/rooms"]), "CLEAR", set()),
+        (proposal(visited=["https://demo-hotel.example/", "https://cheap-rooms.example/deal"]), "HOLD", {"UNUSUAL_NAVIGATION"}),
+    ],
+)
+def test_the_site_is_checked_against_the_quote_store(repo, submitted, decision, codes):
+    saved, _ = repo.create(OWNER, AGENT, "site-check", submitted)
+    assert saved.decision == decision
+    assert {reason.code for reason in saved.reasons} == codes
+    assert saved.review.merchant_origin == submitted.merchant_origin  # the claimed site is shown, normalised
+
+
+def test_a_merchant_without_a_registered_site_is_held(repo):
+    import sqlite3
+
+    with sqlite3.connect(repo.db_path) as db:
+        db.execute("UPDATE merchant_quotes SET data = json_remove(data, '$.origin') WHERE quote_id = 'quote_hotel_01'")
+    saved, _ = repo.create(OWNER, AGENT, "unknown-site", proposal())
+    assert saved.decision == "HOLD" and [reason.code for reason in saved.reasons] == ["UNKNOWN_MERCHANT"]
+
+
+def test_a_site_trail_can_only_add_a_reason_never_clear_one(repo):
+    wrong_recipient = proposal(account="someone-else", visited=["https://demo-hotel.example/"])
+    saved, _ = repo.create(OWNER, AGENT, "trail", wrong_recipient)
+    assert saved.decision == "BLOCK"  # a clean trail does not soften a Block
+
+
+@pytest.mark.parametrize("origin", ["http://demo-hotel.example", "https://demo-hotel.example/rooms",
+                                    "https://user:pw@demo-hotel.example", "demo-hotel.example", "https://demo-hotel.example?x=1"])
+def test_an_origin_must_be_an_https_origin_and_nothing_more(origin):
+    with pytest.raises(ValueError):
+        proposal(origin=origin)
+
+
+def test_a_checkout_url_must_be_https():
+    with pytest.raises(ValueError):
+        proposal(checkout="http://demo-hotel.example/checkout")

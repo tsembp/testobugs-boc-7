@@ -261,6 +261,9 @@ def create_server(
         description=(
             "Propose a hotel purchase payment to Entoli for checking. Entoli compares it with the customer's "
             "confirmed request and the merchant's trusted quote and returns CLEAR, HOLD or BLOCK with reasons. "
+            "Give the merchant's website as merchant_origin (https origin only, for example https://shop.example) and "
+            "the page you paid from as checkout_url; Entoli checks both against its own record of the merchant. "
+            "visited_urls is the ordered list of pages you went through, if you have it. "
             "This only records and checks the proposal; it never moves money. Amounts are integer cents. "
             "Identical retries are safe. Pass a new idempotency_key only for a genuinely new proposal "
             "with unchanged details, such as after a corrected quote."
@@ -273,12 +276,18 @@ def create_server(
         recipient_bank_id: str,
         recipient_account_id: str,
         amount_minor: int,
+        merchant_origin: str,
+        checkout_url: str,
+        visited_urls: list[str] | None = None,
         currency: str = "EUR",
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         payload = {
             "intent_id": intent_id,
             "quote_id": quote_id,
+            "merchant_origin": merchant_origin,
+            "checkout_url": checkout_url,
+            **({"evidence": {"navigation": [{"url": url} for url in visited_urls]}} if visited_urls else {}),
             "proposed_payment": {
                 "recipient": {"bank_id": recipient_bank_id, "account_id": recipient_account_id},
                 "amount_minor": amount_minor,

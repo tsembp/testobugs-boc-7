@@ -73,6 +73,8 @@ async def propose(client, *, key="checkout-01", quote="quote_hotel_01",
         json={
             "intent_id": "intent_hotel_01",
             "quote_id": quote,
+            "merchant_origin": "https://demo-hotel.example",
+            "checkout_url": "https://demo-hotel.example/checkout/42",
             "proposed_payment": {
                 "recipient": {"bank_id": "BCYPCY2N", "account_id": account},
                 "amount_minor": amount,

@@ -23,7 +23,7 @@ const BANK_STATE: Record<string, PaymentState> = {
 const stateOf = (p: Payment): PaymentState =>
   p.state ?? BANK_STATE[p.payment_status ?? ""] ?? (p.decision === "CLEAR" ? "ready" : p.decision === "HOLD" ? "needs_you" : "blocked");
 const payeeOf = (p: Payment) => p.review?.supplier_name ?? p.review?.merchant_name ?? "Payment";
-const refOf = (p: Payment) => p.review?.invoice_no;
+const refOf = (p: Payment) => p.review?.invoice_no ?? p.review?.merchant_origin?.replace("https://", "");
 
 /** Hidden text outranks everything: it is the reason to look twice. */
 function InvoicePill({ invoice }: { invoice: Invoice }) {

@@ -16,6 +16,7 @@ export type Payment = {
   review?: {
     supplier_name?: string;
     merchant_name?: string | null;
+    merchant_origin?: string | null;
     invoice_no?: string;
     amount_minor: number;
     currency: string;

@@ -151,3 +151,23 @@ On 28 November 2026 the connector gained an inline view for hosts that render MC
 - **Cancel** is real: `POST /v1/payments/{id}/cancel` (agent credential) and the `cancel_payment` tool reject a ready or held invoice proposal in Entoli, as the owner app does, and refuse once the bank step has started or for a blocked one. The card asks for confirmation first. It needs no bank login because it only lowers risk; the AI can also call it when the owner asks to cancel. Purchase proposals have no Cancel yet.
 - **Gaps.** Purchase proposals cannot get an approval link yet. "Individual" is not a real owner type. Render needs the BoC callback registered before the bank step works there. No Greek copy in the widgets. No automated widget tests.
 
+### Individual proposals: the site is checked (28 November 2026)
+
+`propose_purchase` now requires `merchant_origin` (an https origin only) and `checkout_url` (https), and takes an optional `visited_urls` list that becomes `evidence.navigation`. Entoli compares them with its own quote store; the agent's claims decide nothing on their own.
+
+| Check | Decision | When |
+|---|---|---|
+| `ORIGIN_MISMATCH` | Block | the claimed site differs from the quote's registered site |
+| `UNKNOWN_MERCHANT` | Hold | the quote has no registered site |
+| `CHECKOUT_OFF_ORIGIN` | Hold | the checkout page is not on the claimed site |
+| `UNUSUAL_NAVIGATION` | Hold | the visited pages include other sites (advisory: it can only add this Hold) |
+
+The seeded quotes carry `origin` `https://demo-hotel.example` (synthetic); an older database gets it added to quotes that lack one. `idempotency_key` stays optional because the MCP server derives a stable key from the content. A quote hash was left out: Entoli already compares the quote's amount and recipient on every proposal. 181 tests pass. Offline only; not tried through a chat. Merchant sites are only checkable against the seeded quote store. Purchase proposals still have no approval link or Cancel.
+
+### Bank result page, staging data and hosting (28 November 2026)
+
+- **Bank result page.** `/v1/bank/done/{id}` is now a Bank of Cyprus-style confirmation page (BoC teal and yellow on white, the bank's logo, amount, payee, invoice and bank reference with Copy, "Powered by" the Entoli wordmark). It is labelled a hackathon demo page made in the sandbox, so it cannot pass for real online banking. Code in `gateway/boc/bank_page.py`; `app/scripts/bank_page_preview.py` serves every state at http://localhost:8200. The Entoli-styled `_page` still serves Entoli's own pages (an expired link).
+- **Staging data.** `app/scripts/stage_all_states.py` adds twelve synthetic invoices with PDFs to Maria's Café (some tricked: faint text, a script in the PDF, a changed account) and proposes every invoice, through the API, so the demo has every state and reason: Ready, Cancelled, and Holds and Blocks for unusual amount, new supplier, duplicate, over an AI's limit, suspicious wording, faint text, active content, changed account, hidden instructions, scam report, an AI's mismatching amount, and a confirmed duplicate of a paid invoice. Paid, waiting-for-the-bank and failed only come from a real bank approval. Run on a hosted copy with `ENTOLI_OWNER_TOKEN` set.
+- **Own Render service.** The first hosted copy was hooked to a teammate's Render account and never deployed our later code. A service in our own account (`entoli-tsembp`, Docker, build context `./app`, health check `/health`, auto-deploy from `main`) now runs the current code. Settings come from `scripts.make_hosting_env --with-bank`, plus `ENTOLI_OWNER_URL`. The BoC callback `https://entoli-tsembp.onrender.com/v1/bank/callback` must be registered in the sandbox portal. A SANDBOX payment through the hosted copy and the BoC callback completed. The free tier keeps its database in temporary storage: a redeploy or restart wipes it, so re-run the staging script.
+- **BoC callback.** The bank client now sends any callback URI literally, not percent-encoded, as the sandbox required for the localhost one.
+
