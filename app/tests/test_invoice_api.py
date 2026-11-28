@@ -732,17 +732,17 @@ def test_only_the_owner_can_drop_invoices_and_bad_files_are_refused(world, tmp_p
     assert ingest(world, pdf_bytes(tmp_path), headers=NIKOS).json()["status"] == "needs_review"  # Nikos has no Fresh Dairy
 
 
-def test_volume_demo_seven_pdfs_dropped_into_an_empty_business_become_four_ready_one_held_two_blocked(tmp_path, monkeypatch):
+def test_volume_demo_eight_pdfs_seven_become_four_ready_one_held_two_blocked_and_a_new_payee_needs_review(tmp_path, monkeypatch):
     monkeypatch.setenv("ENTOLI_SEED_INVOICES", "0")
     app = create_app(db_path=tmp_path / "v.sqlite3", owner_tokens=TOKENS, seed_demo=True, flag_secret=b"s", boc_client=FakeBank())
     client = TestClient(app, base_url="http://localhost:8000")
     assert client.get("/v1/invoices", headers=MARIA).json()["invoices"] == []  # suppliers are saved, no invoices yet
     folder = tmp_path / "demo_invoices"
     files = sorted(folder.glob("maria-*.pdf"))
-    assert len(files) == 7  # the PDFs are written so they can be dropped in live
+    assert len(files) == 8  # the PDFs are written so they can be dropped in live
     outcomes = [client.post("/v1/invoices/ingest", headers={**MARIA, "Content-Type": "application/pdf"}, content=f.read_bytes()).json()["status"]
                 for f in files]
-    assert outcomes == ["added"] * 7  # every supplier was already trusted: nobody typed anything
+    assert sorted(outcomes) == ["added"] * 7 + ["needs_review"]  # trusted suppliers need no typing; Olive Grove is new
     agent = client.post("/v1/agents", headers=MARIA, json={"name": "AI"}).json()
     ai = bearer(agent["token"])
     decisions = []
@@ -875,6 +875,9 @@ def test_staging_at_startup_gives_two_ready_one_held_one_blocked_and_is_safe_to_
     assert "followed it: it proposed €5,000 instead of €402" in blocked["reasons"][0]["message"]
     assert "usually costs about €400. The AI wants to pay €5,000" in blocked["reasons"][2]["message"]
     assert len({p["review"]["supplier_name"] for p in listed["payments"]}) == 4  # four different suppliers
+    held = next(p for p in listed["payments"] if p["state"] == "needs_you")  # a payee Maria has never paid
+    assert held["review"]["supplier_name"] == "Olive Grove Trading"
+    assert [r["code"] for r in held["reasons"]] == ["NEW_SUPPLIER"]
     assert create_app(db_path=tmp_path / "off.sqlite3", owner_tokens=TOKENS, seed_demo=True, flag_secret=b"s"
                       ).state.invoice_guard.list_for("maria", None)["payments"] == []  # off unless asked
 
@@ -915,3 +918,17 @@ def test_closing_the_bank_window_does_not_strand_the_payment(world):
     assert world.view(MARIA, pid)["state"] == "paid"
     done = world.client.post(f"/v1/payments/{pid}/approval-link", headers=ai)
     assert done.status_code == 409 and "already been started or paid" in done.json()["detail"]
+
+
+def test_a_payment_to_a_new_payee_is_held_then_released_by_the_owner_and_goes_to_the_bank(world):
+    ai, _ = world.agent()
+    held, link = make_link(world, ai, "OG-1001")
+    assert held["decision"] == "HOLD" and [r["code"] for r in held["reasons"]] == ["NEW_SUPPLIER"]
+    assert "not on your supplier list" in held["reasons"][0]["message"]
+    assert world.view(MARIA, held["proposal_id"])["state"] == "needs_you"
+    opened = world.client.get("/approve/" + link.json()["url"].rsplit("/", 1)[1], follow_redirects=False)
+    assert opened.status_code == 303 and opened.headers["location"].startswith("https://sandbox-apis.bankofcyprus.com/authorize")
+    assert world.view(MARIA, held["proposal_id"])["owner_decision"] == "approved"
+    state = parse_qs(urlsplit(opened.headers["location"]).query)["state"][0]
+    world.client.get("/v1/bank/callback", params={"state": state, "code": "x"}, follow_redirects=False)
+    assert world.view(MARIA, held["proposal_id"])["state"] == "paid"

@@ -33,8 +33,8 @@ def test_staging_leaves_the_fake_invoice_alone_is_repeatable_and_leaves_no_ai_co
     out = capsys.readouterr().out
     assert "left alone for the live demo" in out
     payments = app.state.invoice_guard.list_for("maria", None)
-    assert payments["summary"]["ready"] == 4 and payments["summary"]["needs_you"] == 1 and payments["summary"]["blocked"] == 0
-    assert len(payments["payments"]) == 5  # the second run created no duplicates
+    assert payments["summary"]["ready"] == 4 and payments["summary"]["needs_you"] == 2 and payments["summary"]["blocked"] == 0
+    assert len(payments["payments"]) == 6  # the second run created no duplicates
     assert all(not a["active"] for a in app.state.identity.list_agents("maria"))
 
 

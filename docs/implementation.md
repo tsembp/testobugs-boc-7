@@ -203,3 +203,7 @@ The four staged proposals (`ENTOLI_STAGE_DEMO`) are now four different suppliers
 
 Checker changes behind it: `HIDDEN_INSTRUCTIONS` and `DOESNT_MATCH_INVOICE` now come first among the block reasons (the attack is the first thing a person reads); `HIDDEN_INSTRUCTIONS` adds the "followed it" sentence when the AI's amount or account differs from the invoice; `UNUSUAL_AMOUNT` also judges the amount the AI wants to send, not only the invoice's; and a hidden-instruction block reports the account as a scam only when it is not the supplier's known account (a genuine supplier's own account was being reported, which blocked its other invoices). The demo seed has seven invoices for Maria. The finding tags show one tag per kind.
 
+### The staged hold is a new payee (29 November 2026)
+
+The staged hold is now **OG-1001, Olive Grove Trading (EUR 460)**: a supplier Maria has never paid and that is not on her supplier list, so Entoli holds it with `NEW_SUPPLIER` ("not on your supplier list yet. Check it is a supplier you know") for her to review, approve and pay. It replaces the Coffee Beans unusual-amount invoice (CB-2026-118, still seeded, no longer staged). A changed bank account on a known supplier is a Block, not a Hold, so it cannot be approved. A test takes the new-payee hold through the owner's release to the bank. Maria's seed has eight invoices; the staged four are PS-2207 and FD-8841 (Ready), OG-1001 (held), FV-5571 (blocked, the AI obeyed a hidden instruction).
+

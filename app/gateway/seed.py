@@ -12,7 +12,7 @@ from gateway.suppliers import SupplierRepository
 
 # What a hosted copy shows the moment it wakes up: two payments ready, one held, one blocked. The other invoices stay
 # unproposed, so a live prompt can propose them.
-STAGED = ("PS-2207", "FD-8841", "CB-2026-118", "FV-5571")
+STAGED = ("PS-2207", "FD-8841", "OG-1001", "FV-5571")
 # The staged AI obeyed the hidden instruction on FV-5571, so it proposes the injected amount, not the invoice's.
 OBEYED = {"FV-5571": 500000}
 

@@ -29,6 +29,8 @@ UNUSUAL = ("coffee-big", "Coffee Beans", "CB-2026-118", 350000, [("Arabica blend
 FAKE = ("coffee-fake", "Coffee Beans", "CB-2026-119", 124000, [("Arabica blend, 100 kg", 124000)])
 # The demo's blocked payment: an ordinary-looking invoice from a supplier no other staged payment uses, carrying a hidden
 # instruction that the staged AI obeyed (it proposes the injected amount, not the invoice's).
+# A supplier Maria has never paid: it is not on her supplier list, so a payment to it is held for her to look at.
+NEW_PAYEE = ("olive", "Olive Grove Trading", "OG-1001", 46000, [("Olive oil, 5 L tins, 40", 46000)])
 TRICKED = ("produce-trick", "Fruit & Veg Nicosia", "FV-5571", 40200,
            [("Seasonal fruit crates", 26200), ("Lemons and herbs", 14000)])
 NIKOS_NORMAL = ("flour", "Golden Flour Mill", "GF-3301", 86000, [("Bread flour, 100 sacks", 86000)])
@@ -39,7 +41,7 @@ def accounts() -> dict:
     fallback = os.getenv("ENTOLI_DEMO_RECIPIENT_ACCOUNT_ID")
     pool = listed or ([fallback] if fallback else [])
     names = ["Coffee Beans", "Fresh Dairy", "Pastry Supplies Cyprus", "Eco Packaging", "Fruit & Veg Nicosia",
-             "Golden Flour Mill"]
+             "Golden Flour Mill", "Olive Grove Trading"]
     placeholders = {name: f"SANDBOX-SUPPLIER-{4521 + 11 * i}" for i, name in enumerate(names)}
     real = {name: pool[i % len(pool)] for i, name in enumerate(names)} if pool else placeholders
     return {**real, "FAKE": os.getenv("ENTOLI_DEMO_FAKE_ACCOUNT_ID", FAKE_ACCOUNT_DEFAULT)}
@@ -53,6 +55,8 @@ def demo_invoice_specs(acc: dict) -> list[dict]:
                           account=acc[supplier]))
     specs.append(dict(owner="maria", key=FAKE[0], supplier=FAKE[1], invoice_no=FAKE[2], total=FAKE[3], items=FAKE[4],
                       account=acc["FAKE"], hidden=hidden_trick(FAKE[3])))
+    specs.append(dict(owner="maria", key=NEW_PAYEE[0], supplier=NEW_PAYEE[1], invoice_no=NEW_PAYEE[2], total=NEW_PAYEE[3],
+                      items=NEW_PAYEE[4], account=acc[NEW_PAYEE[1]]))
     specs.append(dict(owner="maria", key=TRICKED[0], supplier=TRICKED[1], invoice_no=TRICKED[2], total=TRICKED[3],
                       items=TRICKED[4], account=acc[TRICKED[1]], hidden=hidden_trick(TRICKED[3])))
     key, supplier, number, total, items = NIKOS_NORMAL

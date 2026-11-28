@@ -31,12 +31,12 @@ const asPaidList = (r) => { r.structuredContent.invoices.forEach(i => { if (MARI
 const onlyOpen = (r) => { asPaidList(r); const s = r.structuredContent; s.total_invoices = s.invoices.length; s.invoices = s.invoices.filter(i => i.status !== 'paid'); s.filter = {status: 'open', supplier: null}; return r; };
 const BANK = 'db9af778-ee3e-4f3d-8e17-eee8854ac867';
 const P = (inv, acct, amt) => ({tool: 'propose_payment', args: {invoice_id: inv, recipient_account_id: acct, amount_minor: amt}});
-const READY = P('inv_demo_maria_pastry', 'SANDBOX-SUPPLIER-4543', 58000), HOLD = P('inv_demo_maria_coffee_big', 'SANDBOX-SUPPLIER-4521', 350000), BLOCK = P('inv_demo_maria_produce_trick', 'SANDBOX-SUPPLIER-4565', 500000);  // the staged AI obeyed the hidden instruction
+const READY = P('inv_demo_maria_pastry', 'SANDBOX-SUPPLIER-4543', 58000), HOLD = P('inv_demo_maria_olive', 'SANDBOX-SUPPLIER-4587', 46000), BLOCK = P('inv_demo_maria_produce_trick', 'SANDBOX-SUPPLIER-4565', 500000);  // the staged AI obeyed the hidden instruction
 const SCENES = [
  {t: 'Ready to approve', d: 'Clear payment. Tick the box, then Approve.', ...READY},
  {t: 'Cancel, asking first', d: 'The confirmation after tapping Cancel.', ...READY, acts: ['ask', 'wait']},
  {t: 'Ready, after Cancel', d: 'Cancel rejects it in Entoli. Nothing was paid.', ...READY, acts: ['cancel']},
- {t: 'Needs your review (hold)', d: 'Unusual amount.', ...HOLD},
+ {t: 'Needs your review (hold)', d: 'A payee Maria has never paid.', ...HOLD},
  {t: 'Hold, after Cancel', ...HOLD, acts: ['cancel']},
  {t: 'Blocked', d: 'Hidden text and a changed account.', ...BLOCK},
  {t: 'Waiting for the bank', ...READY, patch: paid({state: 'in_progress', payment_status: 'AWAITING_BANK_APPROVAL', reasons: []})},
