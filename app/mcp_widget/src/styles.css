@@ -56,7 +56,7 @@ button { font: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.wordmark { height: 26px; width: auto; display: block; }
+.wordmark { height: 29px; width: auto; display: block; }
 .wordmark.on-dark { display: none; }
 :root[data-theme="dark"] .wordmark.on-light { display: none; }
 :root[data-theme="dark"] .wordmark.on-dark { display: block; }
@@ -65,8 +65,8 @@ button { font: inherit; cursor: pointer; }
 .muted { color: var(--color-ink3); }
 .small { font-size: 12.5px; line-height: 18px; }
 
-.pill { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px 0 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; background: var(--color-raised); color: var(--color-ink2); }
-.pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; background: var(--color-raised); color: var(--color-ink2); }
+.pill i { display: none; }
 .pill.ready { background: var(--color-tint); color: var(--color-brand); }
 .pill.paid { background: var(--color-ok-bg); color: var(--color-ok); }
 .pill.needs_you, .pill.reconcile { background: var(--color-warn-bg); color: var(--color-warn); }
@@ -83,7 +83,7 @@ button { font: inherit; cursor: pointer; }
 .hidden-box strong { display: block; color: var(--color-bad); margin-bottom: 2px; }
 .hidden-box .quote { font-family: var(--font-mono); font-size: 12px; }
 
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.actions { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
 .check { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; cursor: pointer; user-select: none; margin-right: auto; }
 .check input { appearance: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--color-ink); background: var(--surface); display: grid; place-items: center; cursor: pointer; transition: background .15s var(--ease), border-color .15s var(--ease); }
 .check input:checked { background: var(--color-brand); border-color: var(--color-brand); }
@@ -107,7 +107,7 @@ button { font: inherit; cursor: pointer; }
 
 /* ledger rows, like the owner app */
 .ledger { margin: 0; border-top: 1px solid var(--line); }
-.row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 14px 4px; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--line); position: relative; transition: background-color .15s var(--ease); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 14px 4px 14px 16px; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--line); position: relative; transition: background-color .15s var(--ease); }
 .row:last-child { border-bottom: 0; }
 .row:hover { background: var(--hover); }
 .row::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--edge, transparent); }
@@ -170,3 +170,47 @@ button { font: inherit; cursor: pointer; }
 .back { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px -6px; }
 .notice { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; font-size: 13.5px; background: var(--color-info-bg); color: var(--color-info); }
 .notice.bad { background: var(--color-bad-bg); color: var(--color-bad); }
+
+/* kept deliberately small: text-like buttons, one line of notes */
+.btn.link { height: 32px; padding: 0 2px; border: 0; background: transparent; color: var(--color-brand); font-size: 14px; }
+:root[data-theme="dark"] .btn.link { color: #8fa4ff; }
+.btn.link:hover:not(:disabled) { transform: none; text-decoration: underline; }
+.note { margin: 12px 0 0; font-size: 13.5px; color: var(--color-ink2); }
+.note.bad { color: var(--color-bad); }
+.receipt-line { margin: 0 0 4px; font-size: 13.5px; color: var(--color-ink3); }
+.receipt-line b { color: var(--color-ink); font-weight: 600; overflow-wrap: anywhere; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; }
+.evidence { border-top: 0; padding-top: 0; margin-top: 10px; }
+.chips { margin: 8px 0; }
+
+.links { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+.links.between { justify-content: space-between; margin: 10px 0 8px; }
+.links.between .btn.link + .btn.link { margin-left: 12px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--color-raised); }
+.seg button { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--color-ink2); font-weight: 700; font-size: 13px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--color-ink); color: var(--surface); }
+
+.row.flat { padding-left: 4px; }
+
+/* header row: toggle and Open PDF on the left, Original/Annotated on the right; the finding tags sit below it, right-aligned */
+.links .left { display: inline-flex; align-items: center; gap: 14px; }
+.links.between { margin: 6px 0 8px; }
+.chips { justify-content: flex-end; margin: 0 0 10px; }
+/* tags, not buttons: small squared labels tinted with the finding's own colour, unlike the round Original/Annotated switch */
+.chip { height: 24px; gap: 0; padding: 0 9px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--k) 40%, transparent);
+  background: color-mix(in srgb, var(--k) 12%, transparent); color: var(--k); font-size: 12px; font-weight: 700; letter-spacing: .01em; }
+.chip i { display: none; }
+.chip[aria-pressed="true"] { background: color-mix(in srgb, var(--k) 30%, transparent); border-color: var(--k); color: var(--k); }
+
+/* lists carry their state in the tag alone: no side bar */
+.row::before { display: none; }
+.row, .row.flat { padding-left: 4px; }
+
+/* the cancel confirmation: a small box in the card, not a full-screen layer, so it never gets clipped by the frame */
+.confirm { margin-top: 14px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line2); background: var(--color-raised); animation: rise .25s var(--ease) both; }
+.confirm p { margin: 0 0 12px; font-size: 14.5px; }
+.confirm-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn.danger { background: #b23a2a; border-color: #b23a2a; color: #fff; box-shadow: none; }
+.btn.danger:hover:not(:disabled) { background: #99301f; border-color: #99301f; }
+:root[data-theme="dark"] .btn.danger { background: #c4432f; border-color: #c4432f; }
+:root[data-theme="dark"] .btn.danger:hover:not(:disabled) { background: #d4503b; border-color: #d4503b; }

@@ -1,0 +1,115 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Entoli widgets</title>
+<style>
+:root{--bg:#191919;--ink:#ececec;--mute:#8e95a3;--line:rgba(255,255,255,.12)}
+:root[data-theme=light]{--bg:#faf9f5;--ink:#1f1e1d;--mute:#6b6a68;--line:rgba(0,0,0,.12)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 20px;background:var(--bg);border-bottom:1px solid var(--line)}
+header b{margin-right:auto;font-size:16px}button{font:inherit;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--w,420px),1fr));gap:34px 28px;padding:22px 20px 80px;align-items:start}
+section h3{margin:0 0 2px;font-size:13px}section p{margin:0 0 8px;color:var(--mute);font-size:12px}
+iframe{width:var(--fw,100%);max-width:100%;border:0;display:block;background:transparent;color-scheme:normal}
+.log{margin-top:6px;color:#6fcf97;font:11px ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}
+</style>
+<header><b>Entoli widgets</b>
+ <span>Theme</span><button data-theme-btn=dark aria-pressed=true>Dark</button><button data-theme-btn=light aria-pressed=false>Light</button>
+ <span>Width</span><button data-w=phone aria-pressed=false>Phone 390</button><button data-w=chat aria-pressed=true>Chat 680</button>
+ <button id=reload>Reload all</button></header>
+<main id=grid></main>
+<script>
+const HOTEL = (decision, reasons) => ({proposal_id: 'hotel_demo', decision, reasons, payment_status: 'NOT_STARTED',
+  review: {merchant_name: 'Demo Hotel', amount_minor: 18000, currency: 'EUR', masked_recipient: '••••ient'}});
+const INDIVIDUAL = {kind: 'individual', payments: [
+  HOTEL('CLEAR', []),
+  {...HOTEL('HOLD', [{code: 'AMOUNT_MISMATCH', message: 'The proposed amount differs from the merchant quote.'}]), proposal_id: 'hotel_held', review: {merchant_name: 'Sea View Hotel', amount_minor: 22500, currency: 'EUR'}},
+  {...HOTEL('BLOCK', [{code: 'RECIPIENT_MISMATCH', message: 'The recipient differs from the merchant quote.'}]), proposal_id: 'hotel_blocked', review: {merchant_name: 'Harbour Inn', amount_minor: 18000, currency: 'EUR'}},
+]};
+const MARIA_PAID = new Set(['PS-2207', 'FD-8841']);
+const paid = (patch) => (r) => { const p = r.structuredContent; Object.assign(p, patch); return r; };
+const asPaidProposals = (r) => r;
+const asPaidList = (r) => { r.structuredContent.invoices.forEach(i => { if (MARIA_PAID.has(i.invoice_no)) i.status = 'paid'; }); return r; };
+const onlyOpen = (r) => { asPaidList(r); const s = r.structuredContent; s.total_invoices = s.invoices.length; s.invoices = s.invoices.filter(i => i.status !== 'paid'); s.filter = {status: 'open', supplier: null}; return r; };
+const BANK = 'db9af778-ee3e-4f3d-8e17-eee8854ac867';
+const P = (inv, acct, amt) => ({tool: 'propose_payment', args: {invoice_id: inv, recipient_account_id: acct, amount_minor: amt}});
+const READY = P('inv_demo_maria_pastry', 'SANDBOX-SUPPLIER-4543', 58000), HOLD = P('inv_demo_maria_coffee_big', 'SANDBOX-SUPPLIER-4521', 350000), BLOCK = P('inv_demo_maria_coffee_fake', 'SANDBOX-FAKE-9987', 124000);
+const SCENES = [
+ {t: 'Ready to approve', d: 'Clear payment. Tick the box, then Approve.', ...READY},
+ {t: 'Cancel, asking first', d: 'The confirmation after tapping Cancel.', ...READY, acts: ['ask', 'wait']},
+ {t: 'Ready, after Cancel', d: 'Cancel rejects it in Entoli. Nothing was paid.', ...READY, acts: ['cancel']},
+ {t: 'Needs your review (hold)', d: 'Unusual amount.', ...HOLD},
+ {t: 'Hold, after Cancel', ...HOLD, acts: ['cancel']},
+ {t: 'Blocked', d: 'Hidden text and a changed account.', ...BLOCK},
+ {t: 'Waiting for the bank', ...READY, patch: paid({state: 'in_progress', payment_status: 'AWAITING_BANK_APPROVAL', reasons: []})},
+ {t: 'Paid', ...READY, patch: paid({state: 'paid', payment_status: 'COMPLETED', bank_reference: BANK, reasons: []})},
+ {t: 'Not paid', ...READY, patch: paid({state: 'failed', payment_status: 'FAILED', reasons: []})},
+ {t: 'Invoice opened', d: 'After View invoice. Blocked one, findings boxed.', ...BLOCK, acts: ['view']},
+ {t: 'Invoice opened, Original', d: 'Toggle back to the untouched page.', ...BLOCK, acts: ['view', 'orig']},
+ {t: 'Business payment proposals', d: 'Every row is a proposal with a verdict. Tap a row.', tool: 'list_payments', args: {}},
+ {t: 'Individual payment proposals', d: 'What an individual sees instead. Made-up data; Approve for purchases is not built yet.', tool: 'list_payments', args: {}, patch: () => ({structuredContent: INDIVIDUAL})},
+ {t: 'Individual: held (tapped)', d: 'No Approve: the agent has to bring a corrected quote.', tool: 'list_payments', args: {}, patch: () => ({structuredContent: INDIVIDUAL}), acts: ['second']},
+];
+const q = new URLSearchParams(location.search);
+let theme = q.get('theme') || 'dark', width = q.get('w') || 'chat';
+const grid = document.getElementById('grid');
+const call = (name, args) => fetch('/call', {method: 'POST', body: JSON.stringify({name, arguments: args || {}})}).then(r => r.json());
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const click = (d, re) => [...d.querySelectorAll('button')].find(b => re.test(b.textContent))?.click();
+
+function mount(scene, frame, log) {
+  let shown = null;  // what this card was given, so a faked Cancel can answer with the same payment, rejected
+  const post = (m) => frame.contentWindow.postMessage({jsonrpc: '2.0', ...m}, '*');
+  const onMsg = async (e) => {
+    if (e.source !== frame.contentWindow) return;
+    const m = e.data;
+    if (m.method === 'ui/initialize') post({id: m.id, result: {protocolVersion: m.params.protocolVersion, hostInfo: {name: 'gallery', version: '1'},
+      hostCapabilities: {serverTools: {}, openLinks: {}, message: {}}, hostContext: {theme, displayMode: 'inline', availableDisplayModes: ['inline']}}});
+    else if (m.method === 'tools/call' && m.params.name === 'cancel_payment') {
+      // Faked here so the gallery stays repeatable. The real tool rejects the proposal in Entoli.
+      const id = m.params.arguments.proposal_id, found = shown && (shown.proposal_id === id ? shown : (shown.payments || []).find(p => p.proposal_id === id));
+      log.textContent += 'CANCEL ' + id.slice(0, 8) + '\n';
+      post({id: m.id, result: {content: [], structuredContent: {...found, state: 'rejected', owner_decision: 'rejected', payment_status: 'NOT_STARTED'}}});
+    }
+    else if (m.method === 'tools/call') post({id: m.id, result: await call(m.params.name, m.params.arguments)});
+    else if (m.method === 'ui/open-link') { log.textContent += 'OPEN ' + m.params.url.replace(/(approve\/).*/, '$1…') + '\n'; post({id: m.id, result: {}}); }
+    else if (m.method === 'ui/message') { log.textContent += 'MESSAGE ' + m.params.content[0].text + '\n'; post({id: m.id, result: {}}); }
+    else if (m.method === 'ui/notifications/size-changed') frame.style.height = m.params.height + 'px';
+    else if (m.method === 'ui/notifications/initialized') {
+      let r = await call(scene.tool, scene.args); if (scene.patch) r = scene.patch(r);
+      shown = r.structuredContent;
+      post({method: 'ui/notifications/tool-result', params: r});
+      for (const act of scene.acts || []) {
+        await sleep(900); const d = frame.contentDocument;
+        if (act === 'row') d.querySelector('button.row')?.click();
+        if (act === 'second') d.querySelectorAll('button.row')[1]?.click();
+        if (act === 'last') [...d.querySelectorAll('button.row')].pop()?.click();
+        if (act === 'view') click(d, /View invoice/);
+        if (act === 'wait') await sleep(1200);
+        if (act === 'ask') { await sleep(600); click(d, /^Cancel$/); }
+        if (act === 'cancel') { await sleep(600); click(d, /^Cancel$/); await sleep(500); click(d, /Yes, cancel/); }
+        if (act === 'orig') { await sleep(700); click(d, /^Original$/); }
+      }
+    }
+  };
+  addEventListener('message', onMsg);
+  fetch('/widget.html').then(r => r.text()).then(h => { frame.srcdoc = h; });
+}
+
+function render() {
+  document.documentElement.dataset.theme = theme;
+  grid.style.setProperty('--w', width === 'phone' ? '390px' : '680px');
+  grid.style.setProperty('--fw', width === 'phone' ? '390px' : '680px');
+  grid.replaceChildren();
+  for (const scene of SCENES) {
+    const s = document.createElement('section'), f = document.createElement('iframe'), log = document.createElement('div');
+    log.className = 'log';
+    s.innerHTML = `<h3>${scene.t}</h3><p>${scene.d || ''}</p>`; s.append(f, log); grid.append(s);
+    mount(scene, f, log);
+  }
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === theme));
+  document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.w === 'phone') === (width === 'phone')));
+}
+document.querySelectorAll('[data-theme-btn]').forEach(b => b.onclick = () => { theme = b.dataset.themeBtn; location.search = `?theme=${theme}&w=${width}`; });
+document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { width = b.dataset.w === 'phone' ? 'phone' : 'chat'; location.search = `?theme=${theme}&w=${width}`; });
+document.getElementById('reload').onclick = () => location.reload();
+render();
+</script>

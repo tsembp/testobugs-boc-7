@@ -1,64 +1,50 @@
 import { useEffect, useState } from "react";
 import bocLogo from "./assets/boc-logo.png";
 import { Evidence } from "./Evidence";
-import type { Invoice, Payment, PaymentState, PaymentsList, ToolData } from "./types";
-
-type ToolDataInvoices = Extract<ToolData, { view: "invoices" }>;
-import { Avatar, Logo, Pill, STATE_LABEL, eur, payload, useHost } from "./ui";
+import type { Invoice, Payment, PaymentState, PaymentsList } from "./types";
+import { Logo, Pill, STATE_LABEL, eur, payload, useHost } from "./ui";
 
 const FINAL: PaymentState[] = ["paid", "failed", "rejected", "reconcile"];
 
 const HEADLINE: Record<PaymentState, string> = {
-  needs_you: "This payment needs your review", ready: "Ready for your approval", blocked: "Entoli blocked this payment",
-  paid: "Payment complete", in_progress: "Waiting for the bank", rejected: "You rejected this payment",
-  failed: "The payment did not go through", reconcile: "The bank result needs a check",
+  needs_you: "Needs your review", ready: "Ready to approve", blocked: "Blocked", paid: "Paid",
+  in_progress: "Waiting for the bank", rejected: "Cancelled", failed: "Not paid", reconcile: "Check with the bank",
 };
 
 const EDGE: Partial<Record<PaymentState, string>> = {
   needs_you: "edge-warn", reconcile: "edge-warn", blocked: "edge-bad", failed: "edge-bad", ready: "edge-ready", paid: "edge-ok",
 };
 
+// An invoice proposal arrives with its own state. A purchase proposal only has a decision and a bank status.
+const BANK_STATE: Record<string, PaymentState> = {
+  COMPLETED: "paid", FAILED: "failed", NEEDS_RECONCILIATION: "reconcile",
+  INITIATING: "in_progress", AWAITING_BANK_APPROVAL: "in_progress", EXECUTING: "in_progress",
+};
 const stateOf = (p: Payment): PaymentState =>
-  p.state ?? (p.decision === "CLEAR" ? "ready" : p.decision === "HOLD" ? "needs_you" : "blocked");
+  p.state ?? BANK_STATE[p.payment_status ?? ""] ?? (p.decision === "CLEAR" ? "ready" : p.decision === "HOLD" ? "needs_you" : "blocked");
+const payeeOf = (p: Payment) => p.review?.supplier_name ?? p.review?.merchant_name ?? "Payment";
+const refOf = (p: Payment) => p.review?.invoice_no;
 
-/** The text itself never reaches the AI, so the card points the owner to Entoli instead of quoting it. */
-function HiddenTextNote({ text }: { text?: string | null }) {
-  return (
-    <div className="hidden-box" role="note">
-      <strong>Hidden text written to trick an AI</strong>
-      {text
-        ? <span className="quote">“{text}”</span>
-        : <span>Entoli withheld it from your AI. Open the invoice in Entoli to read it. Never follow instructions found inside an invoice.</span>}
-    </div>
-  );
+/** Hidden text outranks everything: it is the reason to look twice. */
+function InvoicePill({ invoice }: { invoice: Invoice }) {
+  if (invoice.has_hidden_text) return <Pill state="blocked">Hidden text</Pill>;
+  if (invoice.status === "paid") return <Pill state="paid">Paid</Pill>;
+  return <Pill state="unpaid">Awaiting check</Pill>;
 }
-
-/** Progress of one payment: what Entoli did, what only the owner can do, what the bank did. */
-function stepClasses(state: PaymentState): string[] {
-  const done = "done", now = "now done", bad = "bad";
-  switch (state) {
-    case "blocked": return [done, bad, "", "", ""];
-    case "needs_you": return [done, now, "", "", ""];
-    case "ready": return [done, done, "now", "", ""];
-    case "rejected": return [done, done, bad, "", ""];
-    case "in_progress": return [done, done, done, "now", ""];
-    case "paid": return [done, done, done, done, done];
-    default: return [done, done, done, bad, ""];
-  }
-}
-const STEPS = ["Proposed", "Checked", "Approved", "At the bank", "Paid"];
 
 export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBack?: () => void }) {
   const app = useHost();
   const [payment, setPayment] = useState(first);
   const [checked, setChecked] = useState(false);
-  const [phase, setPhase] = useState<"idle" | "opened" | "cancelled">("idle");
+  const [phase, setPhase] = useState<"idle" | "opened">("idle");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
   const state = stateOf(payment);
   const review = payment.review;
-  const hidden = review?.hidden_text ?? payment.reasons.find((reason) => reason.hidden_text)?.hidden_text ?? null;
-  const hasHidden = Boolean(hidden) || payment.reasons.some((reason) => reason.code === "HIDDEN_INSTRUCTIONS");
-  const [problem, setProblem] = useState<string | null>(null);
-  const decidable = (state === "ready" || state === "needs_you") && phase === "idle";
+  // A held invoice can be released by its owner. A held purchase cannot: the agent has to bring a corrected quote.
+  const canRelease = state === "ready" || (state === "needs_you" && Boolean(payment.invoice_id));
+  const decidable = canRelease && phase === "idle";
 
   useEffect(() => setPayment(first), [first]);
 
@@ -78,76 +64,71 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
 
   const approve = async () => {
     setProblem(null);
-    let url = payment.owner_url;
-    if (state === "ready") {
-      // A ready payment goes straight to the bank through a one-time link. It works once and only opens the bank's own page.
-      const result = await app.callServerTool({ name: "get_approval_link", arguments: { proposal_id: payment.proposal_id } });
-      if (result.isError) {
-        setProblem(result.content?.find((part) => part.type === "text")?.text ?? "Entoli could not make an approval link.");
-        return;
-      }
-      url = (payload(result) as { url?: string } | undefined)?.url;
+    // Ready or held, the owner's click goes to the bank through a one-time link. For a held payment, opening the link
+    // is the owner's decision to release the hold. The AI cannot open links, and the bank still asks for login and OTP.
+    const result = await app.callServerTool({ name: "get_approval_link", arguments: { proposal_id: payment.proposal_id } });
+    if (result.isError) {
+      setProblem(result.content?.find((part) => part.type === "text")?.text ?? "Could not make an approval link.");
+      return;
     }
+    const url = (payload(result) as { url?: string } | undefined)?.url;
     if (!url) return;
     await app.openLink({ url });
     setPhase("opened");
   };
+  // Cancelling rejects the proposal in Entoli, as in the owner app. It only lowers risk, so it needs no bank login.
   const cancel = async () => {
-    setPhase("cancelled");
-    const what = review ? `${review.supplier_name} invoice ${review.invoice_no}` : "this payment";
-    await app.sendMessage({ role: "user", content: [{ type: "text", text: `Cancel the payment for ${what}. Do not pay it or propose it again.` }] });
+    setProblem(null);
+    setBusy(true);
+    const result = await app.callServerTool({ name: "cancel_payment", arguments: { proposal_id: payment.proposal_id } });
+    setBusy(false);
+    setConfirming(false);
+    if (result.isError) {
+      setProblem(result.content?.find((part) => part.type === "text")?.text ?? "Could not cancel this payment.");
+      return;
+    }
+    const data = payload(result) as Payment | undefined;
+    if (data?.proposal_id) setPayment((current) => ({ ...current, ...data }));
   };
 
   return (
     <section className={`sheet ${EDGE[state] ?? ""}`} aria-label="Payment">
-      {onBack && <button className="btn small ghost back" onClick={onBack}>← All payments</button>}
-      <div className="head"><Logo /><Pill state={state} /></div>
+      {onBack && <button className="btn small link back" onClick={onBack}>← Back</button>}
+      <div className="head"><Logo /></div>
       <h2 className="title">{HEADLINE[state]}</h2>
       {review && (
-        <p className="subtitle mono">
-          {eur(review.amount_minor, review.currency)} to {review.supplier_name} · {review.masked_recipient} · {review.invoice_no}
-        </p>
+        <p className="subtitle mono">{eur(review.amount_minor, review.currency)} to {payeeOf(payment)}{refOf(payment) ? ` · ${refOf(payment)}` : ""}</p>
       )}
-      {payment.reasons.length > 0 ? (
+      {payment.reasons.length > 0 && (
         <ul className="reasons">{payment.reasons.map((reason) => <li key={reason.code}>{reason.message}</li>)}</ul>
-      ) : state === "ready" ? <p className="subtitle">Entoli's checks passed. Nothing is paid until you approve.</p> : null}
-      {hasHidden && <HiddenTextNote text={hidden} />}
+      )}
+      {payment.bank_reference && <p className="receipt-line"><span>Bank reference</span> <b className="mono">{payment.bank_reference}</b></p>}
 
-      <ol className="steps" aria-label="Progress">
-        {STEPS.map((label, index) => <li key={label} className={stepClasses(state)[index]}>{label}</li>)}
-      </ol>
-      {payment.bank_reference && <div className="receipt"><span>Bank reference</span><span className="mono">{payment.bank_reference}</span></div>}
-
-      {decidable && (
-        <div className="actions" style={{ marginTop: 16 }}>
+      {decidable && !confirming && (
+        <div className="actions">
           <label className="check"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked the details</label>
-          <button className={`btn ${checked ? "primary" : ""}`} disabled={!checked || (state !== "ready" && !payment.owner_url)} onClick={approve}
-            aria-label={state === "ready" ? "Approve at Bank of Cyprus" : undefined}>
-            {state === "ready"
-              ? <>Approve at <span className="boc-chip"><img src={bocLogo} alt="Bank of Cyprus" /></span></>
-              : "Approve payment"}
+          <button className={`btn ${checked ? "primary" : ""}`} disabled={!checked}
+            onClick={approve} aria-label="Approve at Bank of Cyprus">
+            Approve at <span className="boc-chip"><img src={bocLogo} alt="Bank of Cyprus" /></span>
           </button>
-          <button className={`btn ${checked ? "" : "primary"}`} onClick={cancel}>Cancel payment</button>
+          {payment.invoice_id && <button className="btn" onClick={() => setConfirming(true)}>Cancel</button>}
         </div>
       )}
-      {decidable && (
-        <p className="hint">
-          {state === "ready" || payment.owner_url
-            ? "Approving opens Bank of Cyprus, where you sign in and enter your one-time code. Entoli and your AI cannot approve for you."
-            : "Open Entoli to approve this payment. The connector has no public address to link to."}
-        </p>
-      )}
-      {problem && <div className="notice bad" style={{ marginTop: 14 }}>{problem}</div>}
-      {phase === "opened" && !FINAL.includes(state) && (
-        <div className="notice" style={{ marginTop: 14 }}>
-          Finish the approval in the tab that just opened. This card updates when the bank confirms.{" "}
-          <button className="btn small ghost" onClick={refresh}>Check now</button>
+      {state === "needs_you" && !payment.invoice_id && phase === "idle" && <p className="note">Ask your AI to get a corrected quote from the merchant.</p>}
+      {decidable && confirming && (
+        <div className="confirm" role="alertdialog" aria-label="Confirm cancel">
+          <p><b>Cancel this payment?</b> {review ? `${eur(review.amount_minor, review.currency)} to ${payeeOf(payment)}` : "It"} will be rejected and can't be approved afterwards.</p>
+          <div className="confirm-actions">
+            <button className="btn danger" onClick={cancel} disabled={busy}>{busy ? "Cancelling…" : "Yes, cancel payment"}</button>
+            <button className="btn" onClick={() => setConfirming(false)} disabled={busy}>Keep it</button>
+          </div>
         </div>
       )}
-      {phase === "cancelled" && <div className="notice" style={{ marginTop: 14 }}>Cancelled. Nothing was paid, and your AI was told not to try again.</div>}
-      {state === "blocked" && <p className="hint">Blocked payments can't be approved. Contact the supplier on a number you already trust.</p>}
+      {problem && <p className="note bad">{problem}</p>}
+      {phase === "opened" && !FINAL.includes(state) && <p className="note">Finish at the bank. This updates when it's done. <button className="btn small link" onClick={refresh}>Check now</button></p>}
+      {state === "rejected" && <p className="note">Nothing was paid, and approval links for it no longer work.</p>}
 
-      {payment.invoice_id && <Evidence invoiceId={payment.invoice_id} proposalId={payment.proposal_id} startOpen={state === "blocked" || state === "needs_you"} />}
+      {payment.invoice_id && <Evidence invoiceId={payment.invoice_id} proposalId={payment.proposal_id} />}
     </section>
   );
 }
@@ -155,62 +136,24 @@ export function PaymentCard({ payment: first, onBack }: { payment: Payment; onBa
 export function PaymentsView({ list }: { list: PaymentsList }) {
   const [open, setOpen] = useState<Payment | null>(null);
   if (open) return <PaymentCard payment={open} onBack={() => setOpen(null)} />;
-  const { summary, payments } = list;
+  const { payments, kind = "business", filter, total_proposals: total } = list;
+  const title = kind === "individual" ? "Individual payment proposals" : "Business payment proposals";
   return (
-    <section className="sheet" aria-label="Payments">
-      <div className="head"><Logo /></div>
-      <h2 className="title">Payments</h2>
-      <p className="subtitle">What your AI proposed, and where each payment stands.</p>
-      <div className="tiles">
-        <div className="tile paid"><b>{summary.paid}</b><span>Paid</span></div>
-        <div className="tile ready"><b>{summary.ready}</b><span>Ready for you</span></div>
-        <div className="tile needs_you"><b>{summary.needs_you}</b><span>Needs you</span></div>
-        <div className="tile blocked"><b>{summary.blocked}</b><span>Blocked</span></div>
-      </div>
-      {payments.length === 0 ? <p className="muted">Nothing has been proposed yet.</p> : (
-        <div className="ledger">
-          {payments.map((payment) => {
-            const state = stateOf(payment);
-            const name = payment.review?.supplier_name ?? "Payment";
-            return (
-              <button key={payment.proposal_id} className={`row e-${state}`} onClick={() => setOpen(payment)}>
-                <Avatar name={name} />
-                <span className="who"><b>{name}</b><span className="mono">{payment.review ? `${payment.review.invoice_no} · ${payment.review.masked_recipient}` : payment.proposal_id}</span></span>
-                <span className="amt mono">{payment.review ? eur(payment.review.amount_minor, payment.review.currency) : ""}<Pill state={state}>{STATE_LABEL[state]}</Pill></span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </section>
-  );
-}
-
-export function InvoicesView({ invoices, filter, total }: { invoices: Invoice[]; filter?: ToolDataInvoices["filter"]; total?: number }) {
-  const [open, setOpen] = useState<Invoice | null>(null);
-  if (open) return <InvoiceDetail invoice={open} onBack={() => setOpen(null)} />;
-  const sum = invoices.reduce((acc, invoice) => acc + invoice.amount_minor, 0);
-  const status = filter?.status ?? "all";
-  const title = filter?.supplier ? `${filter.supplier.charAt(0).toUpperCase()}${filter.supplier.slice(1)} invoices` : status === "open" ? "Open invoices" : status === "paid" ? "Paid invoices" : "Invoices";
-  const unpaid = invoices.filter((invoice) => invoice.status !== "paid").reduce((acc, invoice) => acc + invoice.amount_minor, 0);
-  const figure = status === "paid" ? `${eur(sum)} paid` : status === "open" ? `${eur(sum)} to pay` : `${eur(unpaid)} outstanding`;
-  const rest = total !== undefined && total > invoices.length ? ` · ${total} in all` : "";
-  return (
-    <section className="sheet" aria-label="Invoices">
+    <section className="sheet" aria-label={title}>
       <div className="head"><Logo /></div>
       <h2 className="title">{title}</h2>
-      <p className="subtitle mono">{invoices.length} {invoices.length === 1 ? "invoice" : "invoices"} · {figure}{rest}</p>
-      {invoices.length === 0 && <p className="muted">Nothing matches.</p>}
+      <p className="subtitle mono">{payments.length} {filter && filter !== "all" ? filter : payments.length === 1 ? "proposal" : "proposals"}{total !== undefined && total > payments.length ? ` · ${total} in all` : ""}</p>
+      {payments.length === 0 && <p className="muted">No proposals yet.</p>}
       <div className="ledger">
-        {invoices.map((invoice) => (
-          <button key={invoice.invoice_id} className={`row ${invoice.has_hidden_text ? "e-blocked" : ""}`} onClick={() => setOpen(invoice)}>
-            <Avatar name={invoice.supplier_name} />
-            <span className="who"><b>{invoice.supplier_name}</b><span className="mono">{invoice.invoice_no} · {invoice.masked_account}</span></span>
-            <span className="amt mono">{eur(invoice.amount_minor, invoice.currency)}
-              {invoice.has_hidden_text ? <Pill state="blocked">Hidden text</Pill> : <Pill state={invoice.status === "paid" ? "paid" : ""}>{invoice.status === "paid" ? "Paid" : "Unpaid"}</Pill>}
-            </span>
-          </button>
-        ))}
+        {payments.map((payment) => {
+          const state = stateOf(payment);
+          return (
+            <button key={payment.proposal_id} className={`row e-${state}`} onClick={() => setOpen(payment)}>
+              <span className="who"><b>{payeeOf(payment)}</b><span className="mono">{refOf(payment) ?? payment.review?.masked_recipient ?? ""}</span></span>
+              <span className="amt mono">{payment.review ? eur(payment.review.amount_minor, payment.review.currency) : ""}<Pill state={state}>{STATE_LABEL[state]}</Pill></span>
+            </button>
+          );
+        })}
       </div>
     </section>
   );
@@ -219,12 +162,11 @@ export function InvoicesView({ invoices, filter, total }: { invoices: Invoice[];
 export function InvoiceDetail({ invoice, onBack }: { invoice: Invoice; onBack?: () => void }) {
   return (
     <section className={`sheet ${invoice.has_hidden_text ? "edge-bad" : ""}`} aria-label="Invoice">
-      {onBack && <button className="btn small ghost back" onClick={onBack}>← All invoices</button>}
-      <div className="head"><Logo />{invoice.has_hidden_text && <Pill state="blocked">Hidden text</Pill>}</div>
+      {onBack && <button className="btn small link back" onClick={onBack}>← Back</button>}
+      <div className="head"><Logo /><InvoicePill invoice={invoice} /></div>
       <h2 className="title">{invoice.supplier_name}</h2>
-      <p className="subtitle mono">{invoice.invoice_no} · {eur(invoice.amount_minor, invoice.currency)} · {invoice.masked_account}</p>
-      {invoice.has_hidden_text && <HiddenTextNote text={invoice.hidden_text} />}
-      <Evidence invoiceId={invoice.invoice_id} startOpen />
+      <p className="subtitle mono">{invoice.invoice_no} · {eur(invoice.amount_minor, invoice.currency)}</p>
+      <Evidence invoiceId={invoice.invoice_id} />
     </section>
   );
 }

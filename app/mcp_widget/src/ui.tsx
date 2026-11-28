@@ -28,7 +28,7 @@ export function Logo() {
 
 export const STATE_LABEL: Record<PaymentState, string> = {
   ready: "Ready to pay", needs_you: "Payment on hold", blocked: "Blocked", paid: "Paid",
-  in_progress: "At the bank", rejected: "Rejected", failed: "Not paid", reconcile: "Checking with bank",
+  in_progress: "At the bank", rejected: "Cancelled", failed: "Not paid", reconcile: "Checking with bank",
 };
 
 export function Pill({ state, children }: { state: string; children?: React.ReactNode }) {

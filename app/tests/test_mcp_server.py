@@ -47,7 +47,8 @@ def test_exposes_only_read_propose_and_status_tools(gateway):  # plus the two re
 
     assert asyncio.run(run()) == {
         "list_invoices", "read_invoice", "propose_payment", "propose_purchase", "get_payment_status",
-        "get_approval_link", "list_payments", "get_invoice_review", "get_invoice_page",
+        "get_approval_link", "list_payments", "get_invoice_review", "get_invoice_page", "get_invoice_pdf_link",
+        "cancel_payment",
     }
 
 
@@ -62,7 +63,7 @@ def test_tools_point_at_the_view_and_view_reads_are_hidden_from_the_model(gatewa
             return tools, view
 
     tools, view = asyncio.run(run())
-    for name in ("list_invoices", "read_invoice", "propose_payment", "get_payment_status", "list_payments"):
+    for name in ("read_invoice", "propose_payment", "get_payment_status", "list_payments"):
         assert tools[name]["ui"] == {"resourceUri": "ui://entoli/app.html"}
     for name in ("get_invoice_review", "get_invoice_page"):
         assert tools[name]["ui"]["visibility"] == ["app"]
@@ -298,3 +299,77 @@ def test_list_invoices_can_keep_only_open_or_paid_invoices_or_one_supplier(busin
     one = call(app, "list_invoices", {"supplier": "coffee"}, token=maria).structured_content["invoices"]
     assert {i["invoice_no"] for i in one} == {"CB-2026-118", "CB-2026-119"}
     assert "Do not repeat the card" in everything["note"]
+
+
+def test_the_view_can_open_an_invoice_pdf_with_a_signed_expiring_link(business):
+    from fastapi.testclient import TestClient
+    from urllib.parse import urlsplit
+
+    app, tokens = business
+    maria = tokens["maria"]
+    target = invoice_by_no(app, maria, "EP-1932")
+    link = call(app, "get_invoice_pdf_link", {"invoice_id": target["invoice_id"]}, token=maria).structured_content
+    parts = urlsplit(link["url"])
+    path = f"{parts.path}?{parts.query}"
+    client = TestClient(app)
+    opened = client.get(path)
+    assert opened.status_code == 200 and opened.content.startswith(b"%PDF")
+    assert opened.headers["content-type"] == "application/pdf"
+    assert client.get(path[:-4] + "0000").status_code == 404  # a changed signature
+    assert client.get(path.replace("exp=", "exp=1")).status_code == 404  # a changed expiry
+    assert call(app, "get_invoice_pdf_link", {"invoice_id": "inv_nope"}, token=maria).is_error
+
+
+def test_the_proposals_list_holds_only_proposals_and_every_one_has_a_verdict(business):
+    app, tokens = business
+    maria = tokens["maria"]
+    assert call(app, "list_payments", {}, token=maria).structured_content["payments"] == []  # invoices alone are not proposals
+    ok = invoice_by_no(app, maria, "EP-1932")
+    call(app, "propose_payment", {"invoice_id": ok["invoice_id"], "recipient_account_id": ok["account_id"],
+                                  "amount_minor": ok["amount_minor"]}, token=maria)
+    listed = call(app, "list_payments", {}, token=maria).structured_content
+    assert listed["kind"] == "business" and "awaiting_check" not in listed
+    assert [(p["review"]["invoice_no"], p["decision"]) for p in listed["payments"]] == [("EP-1932", "CLEAR")]
+
+
+def test_an_individual_sees_only_their_purchase_proposals_and_a_business_only_its_invoices(gateway, business):
+    propose(gateway)
+    mine = call(gateway, "list_payments", {}).structured_content
+    assert mine["kind"] == "individual"
+    assert [p["decision"] for p in mine["payments"]] == ["CLEAR"] and "invoice_id" not in mine["payments"][0]
+    app, tokens = business
+    theirs = call(app, "list_payments", {}, token=tokens["maria"]).structured_content
+    assert theirs["kind"] == "business" and all(p.get("invoice_id") for p in theirs["payments"])
+
+
+def test_the_proposals_list_can_keep_only_pending_paid_or_blocked_ones(business):
+    app, tokens = business
+    maria = tokens["maria"]
+    for number in ("EP-1932", "CB-2026-119"):
+        inv = invoice_by_no(app, maria, number)
+        call(app, "propose_payment", {"invoice_id": inv["invoice_id"], "recipient_account_id": inv["account_id"],
+                                      "amount_minor": inv["amount_minor"]}, token=maria)
+    def shown(status):
+        body = call(app, "list_payments", {"status": status}, token=maria).structured_content
+        return sorted(p["review"]["invoice_no"] for p in body["payments"]), body["total_proposals"]
+    assert shown("all") == (["CB-2026-119", "EP-1932"], 2)
+    assert shown("pending") == (["EP-1932"], 2)
+    assert shown("blocked") == (["CB-2026-119"], 2)
+    assert shown("paid") == ([], 2)
+
+
+def test_cancelling_from_the_chat_rejects_a_ready_or_held_proposal_but_not_a_blocked_or_unknown_one(business):
+    app, tokens = business
+    maria = tokens["maria"]
+    def propose_one(number):
+        inv = invoice_by_no(app, maria, number)
+        return call(app, "propose_payment", {"invoice_id": inv["invoice_id"], "recipient_account_id": inv["account_id"],
+                                             "amount_minor": inv["amount_minor"]}, token=maria).structured_content
+    ready, held, blocked = propose_one("EP-1932"), propose_one("CB-2026-118"), propose_one("CB-2026-119")
+    for proposal in (ready, held):
+        done = call(app, "cancel_payment", {"proposal_id": proposal["proposal_id"]}, token=maria)
+        assert not done.is_error and done.structured_content["state"] == "rejected"
+        assert call(app, "get_approval_link", {"proposal_id": proposal["proposal_id"]}, token=maria).is_error  # no way back
+    assert call(app, "cancel_payment", {"proposal_id": blocked["proposal_id"]}, token=maria).is_error
+    assert call(app, "cancel_payment", {"proposal_id": "nope"}, token=maria).is_error
+    assert "do not ask the owner" not in str(done)  # the AI-safe view

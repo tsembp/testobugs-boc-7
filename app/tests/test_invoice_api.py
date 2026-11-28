@@ -470,9 +470,10 @@ def test_businesses_cannot_see_or_use_each_others_data(world):
     assert all(i["invoice_no"] != "FD-8841" for i in world.invoices(NIKOS).values())
     assert world.client.get("/v1/payments", headers=NIKOS).json()["payments"] == []
     assert world.client.get("/v1/agents", headers=NIKOS).json()["agents"][0]["name"] != ""
-    # another agent of the same business cannot read this agent's payment
+    # another AI connection of the same business sees the business's payments (the owner chat shows them all),
+    # in the AI-safe view; a different business never does (checked above)
     second_ai, _ = world.agent(MARIA, name="Second")
-    assert world.client.get(f"/v1/payments/{maria_payment}", headers=second_ai).status_code == 404
+    assert world.client.get(f"/v1/payments/{maria_payment}", headers=second_ai).status_code == 200
 
 
 def test_agents_read_invoices_without_the_text_and_cannot_use_owner_routes(world):
@@ -774,15 +775,26 @@ def test_the_ai_can_get_a_link_only_for_a_ready_payment_and_the_link_is_not_stor
     token = link.json()["url"].rsplit("/", 1)[1]
     assert token.encode() not in (tmp_path / "t.sqlite3").read_bytes()
     assert world.client.post(f"/v1/payments/{proposed['proposal_id']}/approval-link", headers=MARIA).status_code == 403  # owner token
-    other, _ = world.agent(name="Other")
+    other, _ = world.agent(NIKOS, name="Other")  # an AI of a different business
     assert world.client.post(f"/v1/payments/{proposed['proposal_id']}/approval-link", headers=other).status_code == 404
     _, blocked = make_link(world, ai, "CB-2026-119")
     assert blocked.status_code == 409 and "blocked" in blocked.json()["detail"]
     held = world.propose(ai, MARIA, "CB-2026-118").json()
-    refused = world.client.post(f"/v1/payments/{held['proposal_id']}/approval-link", headers=ai)
-    assert refused.status_code == 409 and "held" in refused.json()["detail"]
-    world.client.post(f"/v1/payments/{held['proposal_id']}/decision", headers=MARIA, json={"action": "approve"})
     assert world.client.post(f"/v1/payments/{held['proposal_id']}/approval-link", headers=ai).status_code == 200
+    world.client.post(f"/v1/payments/{held['proposal_id']}/decision", headers=MARIA, json={"action": "reject"})
+    refused = world.client.post(f"/v1/payments/{held['proposal_id']}/approval-link", headers=ai)
+    assert refused.status_code == 409 and "already dealt with" in refused.json()["detail"]  # a rejected hold stays rejected
+
+
+def test_opening_a_link_for_a_held_payment_releases_the_hold_and_goes_to_the_bank(world):
+    ai, _ = world.agent()
+    held, link = make_link(world, ai, "CB-2026-118")
+    assert world.view(MARIA, held["proposal_id"])["state"] == "needs_you"
+    assert world.bank.started == []  # a link that was made but not opened decides nothing
+    opened = world.client.get("/approve/" + link.json()["url"].rsplit("/", 1)[1], follow_redirects=False)
+    assert opened.status_code == 303 and opened.headers["location"].startswith("https://sandbox-apis.bankofcyprus.com/authorize")
+    assert world.view(MARIA, held["proposal_id"])["owner_decision"] == "approved" and len(world.bank.started) == 1
+    assert world.client.get("/approve/" + link.json()["url"].rsplit("/", 1)[1], follow_redirects=False).status_code == 410
 
 
 def test_opening_the_link_goes_to_the_bank_once_and_the_page_after_shows_paid(world):

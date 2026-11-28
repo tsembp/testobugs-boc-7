@@ -54,7 +54,7 @@ def list_payments(request: Request, actor: Annotated[Actor, Depends(require_acto
 @router.get("/v1/payments/{proposal_id}")
 def get_payment(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_actor)]) -> dict:
     """Invoice payments first, then the legacy hotel proposals."""
-    found = _guard(request).get_for_actor(actor.owner_id, proposal_id, actor.agent_id)
+    found = _guard(request).get_for_actor(actor.owner_id, proposal_id, actor.agent_id, whole_owner=True)
     return found if found is not None else get_hotel_proposal(proposal_id, request, actor)
 
 
@@ -69,6 +69,14 @@ def approval_link(proposal_id: str, request: Request, actor: Annotated[Actor, De
     token = _guard(request).create_approval_link(actor.owner_id, actor.agent_id, proposal_id)
     return {"url": f"{request.app.state.owner_url}/approve/{token}",
             "expires_in_seconds": InvoiceGuard.LINK_LIFETIME_SECONDS}
+
+
+@router.post("/v1/payments/{proposal_id}/cancel")
+def cancel(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_agent)]) -> dict:
+    """The owner tapped Cancel on a card in their AI chat. Rejecting only lowers risk, so it needs no bank login:
+    the same rejection as in the owner app, refused once the bank step has started."""
+    _guard(request).decide(actor.owner_id, proposal_id, "reject", via="chat")
+    return _guard(request).get_for_actor(actor.owner_id, proposal_id, actor.agent_id, whole_owner=True)
 
 
 @router.post("/v1/payments/{proposal_id}/accept-account-change")

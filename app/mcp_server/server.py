@@ -123,6 +123,13 @@ def _explain(body: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _plain_state(payment: dict[str, Any]) -> str:
+    """A purchase proposal has no state of its own: it has a decision and a bank status."""
+    bank = {"COMPLETED": "paid", "FAILED": "failed", "NEEDS_RECONCILIATION": "reconcile",
+            "INITIATING": "in_progress", "AWAITING_BANK_APPROVAL": "in_progress", "EXECUTING": "in_progress"}
+    return bank.get(payment.get("payment_status", ""), {"CLEAR": "ready", "HOLD": "needs_you"}.get(payment.get("decision", ""), "blocked"))
+
+
 def _default_key(*parts: Any) -> str:
     # A retry of identical input reuses the same key, so it returns the stored proposal
     # instead of creating a second one.
@@ -195,9 +202,9 @@ def create_server(
         description=(
             "List the business's invoices with their supplier, number, amount and status. Filter with status: "
             "'open' for invoices not yet paid, 'paid' for paid ones, 'all' for everything (the default). Pass "
-            "supplier to keep one supplier's invoices. Use read_invoice for the details of one."
+            "supplier to keep one supplier's invoices. Use read_invoice for the details of one. To show the customer "
+            "where their payments stand, use list_payments instead."
         ),
-        meta=SHOWS_VIEW,
     )
     async def list_invoices(status: Literal["all", "open", "paid"] = "all", supplier: str | None = None) -> dict[str, Any]:
         body = await call("GET", "/v1/invoices")
@@ -284,10 +291,10 @@ def create_server(
 
     @server.tool(
         description=(
-            "Get a one-time link for the owner to approve a READY payment at Bank of Cyprus. Show the link to the "
+            "Get a one-time link for the owner to approve a payment at Bank of Cyprus. Show the link to the "
             "owner. You cannot approve or pay: the owner must open it, log in at the bank and confirm there. "
-            "It works once and expires in 10 minutes. Held payments need the owner's decision in Entoli first; "
-            "blocked payments can never be approved."
+            "It works once and expires in 10 minutes. For a HELD payment, opening the link is the owner's decision "
+            "to release the hold, so only offer it when the owner asks to go ahead. Blocked payments can never be approved."
         ),
     )
     async def get_approval_link(proposal_id: str) -> dict[str, Any]:
@@ -297,6 +304,17 @@ def create_server(
             "Afterwards call get_payment_status to confirm it went through. Do not claim it is paid until it says so."
         )
         return body
+
+    @server.tool(
+        description=(
+            "Cancel a payment proposal the customer no longer wants, while it has not reached the bank. It is rejected "
+            "in Entoli and cannot be approved afterwards. Use it only when the customer asks to cancel."
+        ),
+        meta=SHOWS_VIEW,
+    )
+    async def cancel_payment(proposal_id: str) -> dict[str, Any]:
+        body = await call("POST", f"/v1/payments/{quote(proposal_id, safe='')}/cancel", pass_detail=True)
+        return owner_link(_explain(body))
 
     @server.tool(
         description=(
@@ -310,14 +328,19 @@ def create_server(
 
     @server.tool(
         description=(
-            "List the payments this agent proposed, with Entoli's decision and the payment status of each. "
-            "Use it to show the customer where their payments stand."
+            "List the owner's payment proposals: each one Entoli checked, with its decision and payment status. A "
+            "business sees its invoice proposals, an individual sees the purchases proposed for them. Filter with status: "
+            "'pending' for the ones still waiting on the owner or the bank (ready, on hold, at the bank), 'paid', "
+            "'blocked', or 'all' (the default). Use it to show the customer where their payments stand."
         ),
         meta=SHOWS_VIEW,
     )
-    async def list_payments() -> dict[str, Any]:
-        body = await call("GET", "/v1/payments")
-        return {**body, "payments": [owner_link(payment) for payment in body.get("payments", [])], "note": CARD_NOTE}
+    async def list_payments(status: Literal["all", "pending", "paid", "blocked"] = "all") -> dict[str, Any]:
+        body = await call("GET", "/v1/proposals")
+        payments = [owner_link(payment) for payment in body.get("payments", [])]
+        keep = {"pending": {"ready", "needs_you", "in_progress"}, "paid": {"paid"}, "blocked": {"blocked"}}.get(status)
+        shown = [p for p in payments if keep is None or (p.get("state") or _plain_state(p)) in keep]
+        return {**body, "payments": shown, "filter": status, "total_proposals": len(payments), "note": CARD_NOTE}
 
     @server.tool(
         description="For the Entoli view only: the evidence behind an invoice, with the findings to mark on its pages.",
@@ -326,6 +349,13 @@ def create_server(
     async def get_invoice_review(invoice_id: str, proposal_id: str | None = None) -> dict[str, Any]:
         path = f"/v1/invoices/{quote(invoice_id, safe='')}/review"
         return await call("GET", path, params={"proposal_id": proposal_id} if proposal_id else None)
+
+    @server.tool(
+        description="For the Entoli view only: a short-lived link that opens an invoice's PDF in a browser tab.",
+        meta=APP_ONLY,
+    )
+    async def get_invoice_pdf_link(invoice_id: str) -> dict[str, Any]:
+        return await call("POST", f"/v1/invoices/{quote(invoice_id, safe='')}/pdf-link", pass_detail=True)
 
     @server.tool(
         description="For the Entoli view only: one rendered page of an invoice PDF.",

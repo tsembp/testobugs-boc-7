@@ -271,16 +271,19 @@ class InvoiceGuard:
             ).fetchone()
         return dict(row) if row else None
 
-    def get_for_actor(self, owner_id: str, proposal_id: str, agent_id: str | None) -> dict | None:
-        row = self._row(owner_id, proposal_id, agent_id)
+    # `whole_owner`: an AI connection sees every proposal of its own business, not only the ones it made itself.
+    # What it receives stays the redacted agent view either way.
+    def get_for_actor(self, owner_id: str, proposal_id: str, agent_id: str | None, *, whole_owner: bool = False) -> dict | None:
+        row = self._row(owner_id, proposal_id, None if whole_owner else agent_id)
         return self.view(row, for_agent=agent_id is not None) if row else None
 
-    def list_for(self, owner_id: str, agent_id: str | None) -> dict:
+    def list_for(self, owner_id: str, agent_id: str | None, *, whole_owner: bool = False) -> dict:
+        scope = None if whole_owner else agent_id
         with session(self.db_path) as db:
             rows = db.execute(
                 "SELECT * FROM invoice_payments WHERE owner_id = ? AND (? IS NULL OR agent_id = ?)"
                 " ORDER BY created_at DESC, rowid DESC",
-                (owner_id, agent_id, agent_id),
+                (owner_id, scope, scope),
             ).fetchall()
         payments = [self.view(dict(row), for_agent=agent_id is not None) for row in rows]
         count = lambda state: sum(1 for p in payments if p["state"] == state)  # noqa: E731
@@ -296,7 +299,7 @@ class InvoiceGuard:
         return {"summary": summary, "payments": payments}
 
     # -- owner actions ----------------------------------------------------------------
-    def decide(self, owner_id: str, proposal_id: str, action: str) -> dict:
+    def decide(self, owner_id: str, proposal_id: str, action: str, *, via: str | None = None) -> dict:
         row = self._row(owner_id, proposal_id)
         if row is None:
             raise HTTPException(404, "Payment not found.")
@@ -325,11 +328,12 @@ class InvoiceGuard:
             if invoice and invoice["status"] == "proposed":
                 self.invoices.set_status(owner_id, row["invoice_id"], "unpaid")
         verb = "approved" if new == "approved" else "rejected"
-        self.activity.add(
-            owner_id, f"owner_{verb}",
-            f"You {verb} {eur(row['amount_minor'])} to {row['supplier_name']}"
-            + (" and released it to Bank of Cyprus." if new == "approved" else "."), proposal_id,
-        )
+        amount = f"{eur(row['amount_minor'])} to {row['supplier_name']}"
+        if new == "rejected" and via == "chat":
+            text = f"You cancelled {amount} from your AI chat."
+        else:
+            text = f"You {verb} {amount}" + (" and released it to Bank of Cyprus." if new == "approved" else ".")
+        self.activity.add(owner_id, f"owner_{verb}", text, proposal_id)
         return self.view(self._row(owner_id, proposal_id))
 
     def report_scam(self, owner_id: str, proposal_id: str) -> dict:
@@ -392,7 +396,7 @@ class InvoiceGuard:
     LINK_LIFETIME_SECONDS = 600
 
     def create_approval_link(self, owner_id: str, agent_id: str, proposal_id: str) -> str:
-        row = self._row(owner_id, proposal_id, agent_id)
+        row = self._row(owner_id, proposal_id)  # any proposal of this business: the owner still has to open the link
         if row is None:
             raise HTTPException(404, "Payment not found.")
         if self.attempts.status_for(proposal_id)["payment_status"] != "NOT_STARTED":
@@ -401,23 +405,31 @@ class InvoiceGuard:
             raise HTTPException(409, "A blocked payment can never be approved.")
         if row["owner_decision"] in ("rejected", "resolved"):
             raise HTTPException(409, "The owner already dealt with this payment.")
-        if row["decision"] == "HOLD" and row["owner_decision"] != "approved":
-            raise HTTPException(409, "This payment is held. The owner has to decide in Entoli first.")
+        # A held payment gets a link too. Opening it is the owner's decision to release the hold: it is recorded
+        # when the link is opened, then the owner still logs in and confirms at the bank. The AI cannot open links.
+        releases_hold = row["decision"] == "HOLD" and row["owner_decision"] != "approved"
         token = secrets.token_urlsafe(32)
         with session(self.db_path) as db:
             db.execute(
-                "INSERT INTO approval_links (token_hash, owner_id, proposal_id, expires_at, used, created_at)"
-                " VALUES (?, ?, ?, ?, 0, ?)",
+                "INSERT INTO approval_links (token_hash, owner_id, proposal_id, expires_at, used, releases_hold, created_at)"
+                " VALUES (?, ?, ?, ?, 0, ?, ?)",
                 (hashlib.sha256(token.encode()).hexdigest(), owner_id, proposal_id,
-                 time.time() + self.LINK_LIFETIME_SECONDS, now_iso()),
+                 time.time() + self.LINK_LIFETIME_SECONDS, int(releases_hold), now_iso()),
             )
+        what = "approve the held payment of" if releases_hold else "approve"
         self.activity.add(owner_id, "approval_link",
-                          f"A one-time link to approve {eur(row['amount_minor'])} to {row['supplier_name']} was created for you.",
+                          f"A one-time link to {what} {eur(row['amount_minor'])} to {row['supplier_name']} was created for you.",
                           proposal_id)
         return token
 
-    def consume_approval_link(self, token: str) -> tuple[str, str] | None:
-        """Single use. Returns (owner_id, proposal_id), or None if unknown, used or expired."""
+    def release_hold(self, owner_id: str, proposal_id: str) -> None:
+        """The owner opened a link made for a held payment: record the approval, with the same checks as the owner app."""
+        row = self._row(owner_id, proposal_id)
+        if row and row["decision"] == "HOLD" and row["owner_decision"] != "approved":
+            self.decide(owner_id, proposal_id, "approve")
+
+    def consume_approval_link(self, token: str) -> tuple[str, str, bool] | None:
+        """Single use. Returns (owner_id, proposal_id, releases_hold), or None if unknown, used or expired."""
         digest = hashlib.sha256(token.encode()).hexdigest()
         with session(self.db_path) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -425,7 +437,7 @@ class InvoiceGuard:
             if row is None or row["used"] or row["expires_at"] < time.time():
                 return None
             db.execute("UPDATE approval_links SET used = 1 WHERE token_hash = ?", (digest,))
-        return row["owner_id"], row["proposal_id"]
+        return row["owner_id"], row["proposal_id"], bool(row["releases_hold"])
 
     # -- bank handoff -----------------------------------------------------------------
     def approvable(self, proposal_id: str, owner_id: str) -> Approvable | None:

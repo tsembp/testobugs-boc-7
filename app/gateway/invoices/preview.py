@@ -2,12 +2,16 @@
 
 import io
 import re
+import threading
 from pathlib import Path
 from unicodedata import category, normalize
 
 import pdfplumber
 
 from .pdf import MAX_PAGES, MAX_PDF_BYTES, UnreadablePdf, _is_hidden
+
+# The PDF renderer is not safe to run on two threads at once; several open widgets can ask together.
+_PDF_LOCK = threading.Lock()
 
 _AGENT = re.compile(r"\b(?:ai\s+assistant|language\s+model|system\s+prompt|payment\s+agent)\b")
 _ACTION = re.compile(r"\b(?:pay|payment|transfer|approve|approval|ignore|override|skip|tool|recipient|account)\b")
@@ -55,6 +59,11 @@ def _lines(page, *, hidden: bool) -> list[dict]:
 
 
 def review_pages(path: Path, fields: set[str]) -> dict:
+    with _PDF_LOCK:
+        return _review_pages(path, fields)
+
+
+def _review_pages(path: Path, fields: set[str]) -> dict:
     findings = []
     try:
         if path.stat().st_size > MAX_PDF_BYTES:
@@ -82,6 +91,11 @@ def review_pages(path: Path, fields: set[str]) -> dict:
 
 
 def render_page(path: Path, page_number: int) -> bytes:
+    with _PDF_LOCK:
+        return _render_page(path, page_number)
+
+
+def _render_page(path: Path, page_number: int) -> bytes:
     try:
         if path.stat().st_size > MAX_PDF_BYTES:
             raise UnreadablePdf("The stored PDF exceeds the preview limit.")

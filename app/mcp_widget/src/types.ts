@@ -12,13 +12,15 @@ export type Payment = {
   owner_decision?: string | null;
   reasons: Reason[];
   payment_status?: string;
+  // An invoice proposal names a supplier and an invoice. A purchase proposal names a merchant.
   review?: {
-    supplier_name: string;
-    invoice_no: string;
+    supplier_name?: string;
+    merchant_name?: string | null;
+    invoice_no?: string;
     amount_minor: number;
     currency: string;
-    masked_recipient: string;
-    hidden_text: string | null;
+    masked_recipient?: string | null;
+    hidden_text?: string | null;
   };
   bank_reference?: string;
   owner_url?: string;
@@ -58,10 +60,12 @@ export type Review = {
 export type PaymentsList = {
   summary: { paid: number; ready: number; needs_you: number; blocked: number; in_progress: number; lost_minor: number };
   payments: Payment[];
+  kind?: "business" | "individual";
+  filter?: "all" | "pending" | "paid" | "blocked";
+  total_proposals?: number;
 };
 
 export type ToolData =
-  | { view: "invoices"; invoices: Invoice[]; filter?: { status: "all" | "open" | "paid"; supplier: string | null }; total?: number }
   | { view: "payments"; list: PaymentsList }
   | { view: "payment"; payment: Payment }
   | { view: "invoice"; invoice: Invoice }

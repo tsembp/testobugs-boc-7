@@ -138,3 +138,16 @@ On 28 November 2026 the connector gained an inline view for hosts that render MC
 - The page the owner lands on after the bank (`/v1/bank/done/{id}`) is a branded screen with a tick, the amount and supplier, the bank reference with a copy button, and light and dark modes.
 - 158 tests pass. Checked in headless Chromium in a test host; claude.ai's own dark theme was seen by the user before this change only in its first form.
 
+### Unified proposals view and live chat test (28 November 2026)
+
+- **One list per owner.** `GET /v1/proposals` returns the owner's payment proposals: a business sees its invoice proposals, an individual (today only the built-in demo owner) sees purchase proposals. The two never mix. The chat view titles it "Business payment proposals" or "Individual payment proposals". An invoice that nobody has proposed paying is a source document, not a row.
+- **`list_payments(status)`** keeps `all`, `pending` (ready, on hold, at the bank), `paid` or `blocked`. `list_invoices` is text only now (no widget).
+- **A link can release a hold.** `get_approval_link` also works for a held invoice payment; opening it records the owner's approval, then goes to BoC for login and OTP (`approval_links.releases_hold`). The AI cannot open links.
+- **Whole-business visibility.** An AI connection now sees every proposal of its own business, read-only and in the redacted agent view, and can make an approval link for any of them. This reverses the earlier rule that one connection cannot read another's payments (two tests changed). Other businesses stay blocked.
+- **Open PDF** uses a signed link that expires in ten minutes (`POST /v1/invoices/{id}/pdf-link`, served on `ENTOLI_OWNER_URL`).
+- **PDF rendering is serialised** by a lock: two pages rendered at once crashed the process with a memory error.
+- **Chat check (SANDBOX, through a tunnel to a local app).** The user listed proposals, filtered them, and approved and paid a ready payment through BoC from the claude.ai chat. Not yet checked live: releasing a hold, Open PDF, light theme.
+- **Preview.** `app/scripts/widget_gallery.py` serves every widget state at http://localhost:8100 with a test host and a temporary gateway.
+- **Cancel** is real: `POST /v1/payments/{id}/cancel` (agent credential) and the `cancel_payment` tool reject a ready or held invoice proposal in Entoli, as the owner app does, and refuse once the bank step has started or for a blocked one. The card asks for confirmation first. It needs no bank login because it only lowers risk; the AI can also call it when the owner asks to cancel. Purchase proposals have no Cancel yet.
+- **Gaps.** Purchase proposals cannot get an approval link yet. "Individual" is not a real owner type. Render needs the BoC callback registered before the bank step works there. No Greek copy in the widgets. No automated widget tests.
+

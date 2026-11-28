@@ -29,6 +29,7 @@ from gateway.guard.scam import ScamList, load_flag_secret
 from gateway.identity import Identity
 from gateway.identity import router as identity_router
 from gateway.invoices.repository import InvoiceRepository
+from gateway.proposals import router as proposals_router
 from gateway.remote_mcp import CURRENT_TOKEN, PublicSurface, RemoteMcp
 from gateway.invoices.routes import router as invoice_router
 from gateway.purchases import PurchaseRepository
@@ -159,7 +160,7 @@ def create_app(
     mcp_holder: dict = {}
     mcp_server = create_mcp_server(
         gateway_url="http://localhost", token_provider=CURRENT_TOKEN.get, remote=True,
-        public_url=lambda: mcp_holder["app"].state.public_url,
+        public_url=lambda: mcp_holder["app"].state.owner_url,  # the owner opens this in their own browser
         transport=httpx.ASGITransport(app=lambda *a, **k: mcp_holder["app"](*a, **k)),
     )
     mcp_app = mcp_server.streamable_http_app(
@@ -178,6 +179,7 @@ def create_app(
     app.state.invoice_guard = guard
     app.state.scam = scam
     app.state.web_enabled = WEB_DIR.is_dir()
+    app.state.pdf_link_key = secrets.token_bytes(32)  # signs the short-lived links that open an invoice PDF in a tab
     app.state.public_url = (public_url or os.getenv("ENTOLI_PUBLIC_URL") or "").rstrip("/") or None
     # Where the owner's browser reaches Entoli. Approval links point here; the bank returns the browser here too.
     app.state.owner_url = (os.getenv("ENTOLI_OWNER_URL") or "http://localhost:8000").rstrip("/")
@@ -211,6 +213,7 @@ def create_app(
     def config() -> dict:
         return {"public_url": app.state.public_url}
 
+    app.include_router(proposals_router)
     app.include_router(guard_router)  # before the legacy router: GET /v1/payments (list) lives here
     app.include_router(proposal_router)
     app.include_router(bank_router)
