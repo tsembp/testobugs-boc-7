@@ -75,8 +75,10 @@ APP_ONLY = {"ui": {"resourceUri": UI_URI, "visibility": ["app"]}}
 # The customer sees every result as an interactive card that already holds the details. Without this nudge the AI
 # repeats the whole card as a table underneath it.
 CARD_NOTE = (
-    "The customer already sees this in an interactive card with every detail. Do not repeat the card's contents "
-    "or build a table. Reply in one or two short sentences: what matters and what to do next."
+    "The customer sees this as an interactive card with every detail. Do not repeat the card's contents or build a "
+    "table: reply in one or two short sentences. The card shows the state at this moment and older cards go stale, so "
+    "whenever the customer asks to see, list or check their payments or an invoice again, call the tool again instead "
+    "of answering from an earlier result. That is also how a card is shown again or refreshed."
 )
 
 HTTP_ERRORS = {
@@ -155,7 +157,8 @@ def create_server(
         instructions=(
             "Entoli checks payments before the customer approves them at Bank of Cyprus. "
             "You can propose a payment and read its status. You cannot approve or release a payment. "
-            "Report Entoli's decision and reasons to the customer as given. " + CARD_NOTE
+            "Report Entoli's decision and reasons to the customer as given. When the customer asks to see their payments "
+            "or an invoice, always call the tool again, even if you showed it before in this chat. " + CARD_NOTE
         ),
     )
 
@@ -340,7 +343,9 @@ def create_server(
             "List the owner's payment proposals: each one Entoli checked, with its decision and payment status. A "
             "business sees its invoice proposals, an individual sees the purchases proposed for them. Filter with status: "
             "'pending' for the ones still waiting on the owner or the bank (ready, on hold, at the bank), 'paid', "
-            "'blocked', or 'all' (the default). Use it to show the customer where their payments stand."
+            "'blocked', or 'all' (the default). Use it to show the customer where their payments stand. Call it every "
+            "time they ask to see their payments, even if you already did earlier in this chat: the card is live, and "
+            "an earlier one has scrolled away or gone stale."
         ),
         meta=SHOWS_VIEW,
     )
