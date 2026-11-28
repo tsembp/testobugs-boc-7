@@ -56,7 +56,7 @@ button { font: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.wordmark { height: 26px; width: auto; display: block; }
+.wordmark { height: 29px; width: auto; display: block; }
 .wordmark.on-dark { display: none; }
 :root[data-theme="dark"] .wordmark.on-light { display: none; }
 :root[data-theme="dark"] .wordmark.on-dark { display: block; }
@@ -65,8 +65,8 @@ button { font: inherit; cursor: pointer; }
 .muted { color: var(--color-ink3); }
 .small { font-size: 12.5px; line-height: 18px; }
 
-.pill { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px 0 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; background: var(--color-raised); color: var(--color-ink2); }
-.pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; background: var(--color-raised); color: var(--color-ink2); }
+.pill i { display: none; }
 .pill.ready { background: var(--color-tint); color: var(--color-brand); }
 .pill.paid { background: var(--color-ok-bg); color: var(--color-ok); }
 .pill.needs_you, .pill.reconcile { background: var(--color-warn-bg); color: var(--color-warn); }
@@ -107,7 +107,7 @@ button { font: inherit; cursor: pointer; }
 
 /* ledger rows, like the owner app */
 .ledger { margin: 0; border-top: 1px solid var(--line); }
-.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 14px 4px; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--line); position: relative; transition: background-color .15s var(--ease); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 14px 4px 14px 16px; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--line); position: relative; transition: background-color .15s var(--ease); }
 .row:last-child { border-bottom: 0; }
 .row:hover { background: var(--hover); }
 .row::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--edge, transparent); }
@@ -182,3 +182,26 @@ button { font: inherit; cursor: pointer; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; }
 .evidence { border-top: 0; padding-top: 0; margin-top: 10px; }
 .chips { margin: 8px 0; }
+
+.links { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+.links.between { justify-content: space-between; margin: 10px 0 8px; }
+.links.between .btn.link + .btn.link { margin-left: 12px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--color-raised); }
+.seg button { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--color-ink2); font-weight: 700; font-size: 13px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--color-ink); color: var(--surface); }
+
+.row.flat { padding-left: 4px; }
+
+/* header row: toggle and Open PDF on the left, Original/Annotated on the right; the finding tags sit below it, right-aligned */
+.links .left { display: inline-flex; align-items: center; gap: 14px; }
+.links.between { margin: 6px 0 8px; }
+.chips { justify-content: flex-end; margin: 0 0 10px; }
+/* tags, not buttons: small squared labels tinted with the finding's own colour, unlike the round Original/Annotated switch */
+.chip { height: 24px; gap: 0; padding: 0 9px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--k) 40%, transparent);
+  background: color-mix(in srgb, var(--k) 12%, transparent); color: var(--k); font-size: 12px; font-weight: 700; letter-spacing: .01em; }
+.chip i { display: none; }
+.chip[aria-pressed="true"] { background: color-mix(in srgb, var(--k) 30%, transparent); border-color: var(--k); color: var(--k); }
+
+/* lists carry their state in the tag alone: no side bar */
+.row::before { display: none; }
+.row, .row.flat { padding-left: 4px; }

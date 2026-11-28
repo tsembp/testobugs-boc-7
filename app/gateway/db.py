@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS approval_links (
     proposal_id TEXT NOT NULL,
     expires_at REAL NOT NULL,
     used INTEGER NOT NULL DEFAULT 0,
+    releases_hold INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS activity (
@@ -114,3 +115,6 @@ def init_schema(db_path: Path | str) -> None:
         for column in ("faint_text", "flags"):  # databases made before these columns existed
             if column not in have:
                 db.execute(f"ALTER TABLE invoices ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+        links = {row["name"] for row in db.execute("PRAGMA table_info(approval_links)")}
+        if "releases_hold" not in links:  # databases made before holds could be approved from a link
+            db.execute("ALTER TABLE approval_links ADD COLUMN releases_hold INTEGER NOT NULL DEFAULT 0")

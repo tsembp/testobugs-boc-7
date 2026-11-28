@@ -54,7 +54,7 @@ def list_payments(request: Request, actor: Annotated[Actor, Depends(require_acto
 @router.get("/v1/payments/{proposal_id}")
 def get_payment(proposal_id: str, request: Request, actor: Annotated[Actor, Depends(require_actor)]) -> dict:
     """Invoice payments first, then the legacy hotel proposals."""
-    found = _guard(request).get_for_actor(actor.owner_id, proposal_id, actor.agent_id)
+    found = _guard(request).get_for_actor(actor.owner_id, proposal_id, actor.agent_id, whole_owner=True)
     return found if found is not None else get_hotel_proposal(proposal_id, request, actor)
 
 

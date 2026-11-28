@@ -15,6 +15,8 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
   const [images, setImages] = useState<Record<number, string>>({});
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(0);
+  const [mode, setMode] = useState<"annotated" | "original">("annotated");
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || review) return;
@@ -56,17 +58,44 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
     if (target?.page) setPage(target.page);
   };
 
-  if (!open) {
-    return <button className="btn small link" onClick={() => setOpen(true)}>View invoice</button>;
-  }
+  // The PDF opens in its own browser tab through a short-lived link, so it can be read at full size.
+  const openPdf = async () => {
+    setPdfError(null);
+    const result = await app.callServerTool({ name: "get_invoice_pdf_link", arguments: { invoice_id: invoiceId } });
+    const url = (payload(result) as { url?: string } | undefined)?.url;
+    if (result.isError || !url) {
+      setPdfError(result.content?.find((part) => part.type === "text")?.text ?? "The PDF could not be opened.");
+      return;
+    }
+    await app.openLink({ url });
+  };
+
+  const annotated = findings.some((finding) => finding.box);
+  const showMarks = mode === "annotated";
+
+  // One row, always: the toggle (View invoice, then Hide) and Open PDF on the left, the page view on the right.
   return (
     <section className="evidence" aria-label="Invoice">
-      <button className="btn small link" onClick={() => setOpen(false)}>Hide invoice</button>
+      <div className="links between">
+        <span className="left">
+          <button className="btn small link" onClick={() => setOpen(!open)}>{open ? "Hide" : "View invoice"}</button>
+          <button className="btn small link" onClick={openPdf}>Open PDF ↗</button>
+        </span>
+        {open && annotated && (
+          <div className="seg" role="group" aria-label="Invoice view">
+            <button aria-pressed={mode === "original"} onClick={() => setMode("original")}>Original</button>
+            <button aria-pressed={mode === "annotated"} onClick={() => setMode("annotated")}>Annotated</button>
+          </div>
+        )}
+      </div>
+      {pdfError && <div className="notice bad">{pdfError}</div>}
+      {open && (
+        <>
       {error && <div className="notice bad">{error}</div>}
       {!review && !error && <div className="skeleton" aria-busy />}
       {review && (
         <>
-          {findings.length > 0 && (
+          {findings.length > 0 && showMarks && (
             <div className="chips" role="group" aria-label="Findings">
               {findings.map((finding, index) => (
                 <button key={index} className={`chip k-${finding.kind}`} aria-pressed={index === selected} onClick={() => choose(index)}>
@@ -78,7 +107,7 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
           {review.page_count > 0 ? (
             <div className="page">
               {images[page] ? <img src={images[page]} alt={`Invoice page ${page}`} /> : <div className="skeleton" style={{ height: 360 }} />}
-              {onPage.map(({ finding, index }) => (
+              {showMarks && onPage.map(({ finding, index }) => (
                 <span key={index} className={`mark ${finding.kind} k-${finding.kind} ${index === selected ? "on" : ""}`} aria-hidden
                   style={{ left: `${finding.box![0] * 100}%`, top: `${finding.box![1] * 100}%`, width: `${finding.box![2] * 100}%`, height: `${finding.box![3] * 100}%` }} />
               ))}
@@ -93,6 +122,8 @@ export function Evidence({ invoiceId, proposalId }: { invoiceId: string; proposa
               <button className="btn small ghost" disabled={page >= review.page_count} onClick={() => setPage(page + 1)} aria-label="Next page">→</button>
             </div>
           )}
+        </>
+      )}
         </>
       )}
     </section>

@@ -1,4 +1,8 @@
+import hashlib
+import hmac
+import time
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
@@ -256,3 +260,33 @@ def invoice_pdf(invoice_id: str, request: Request, actor: Annotated[Actor, Depen
     if path is None:
         raise HTTPException(404, "No PDF stored for this invoice.")
     return FileResponse(path, media_type="application/pdf")
+
+
+PDF_LINK_SECONDS = 600
+
+
+def _pdf_signature(request: Request, owner_id: str, invoice_id: str, expires: int) -> str:
+    message = f"{owner_id}|{invoice_id}|{expires}".encode()
+    return hmac.new(request.app.state.pdf_link_key, message, hashlib.sha256).hexdigest()
+
+
+@router.post("/{invoice_id}/pdf-link")
+def invoice_pdf_link(invoice_id: str, request: Request, actor: Annotated[Actor, Depends(require_actor)]) -> dict:
+    """A link that opens the stored PDF in a browser tab. A tab cannot send a login header, so the link is signed and
+    expires in ten minutes. It is served on the owner's own address, like the owner screens."""
+    if request.app.state.invoices.pdf_file(actor.owner_id, invoice_id) is None:
+        raise HTTPException(404, "No PDF stored for this invoice.")
+    expires = int(time.time()) + PDF_LINK_SECONDS
+    signature = _pdf_signature(request, actor.owner_id, invoice_id, expires)
+    base = request.app.state.owner_url
+    return {"url": f"{base}/v1/invoices/{quote(invoice_id, safe='')}/pdf-open?o={quote(actor.owner_id, safe='')}"
+                   f"&exp={expires}&sig={signature}", "expires_in_seconds": PDF_LINK_SECONDS}
+
+
+@router.get("/{invoice_id}/pdf-open", include_in_schema=False)
+def invoice_pdf_open(invoice_id: str, o: str, exp: int, sig: str, request: Request):
+    valid = exp >= time.time() and hmac.compare_digest(sig, _pdf_signature(request, o, invoice_id, exp))
+    path = request.app.state.invoices.pdf_file(o, invoice_id) if valid else None
+    if path is None:
+        raise HTTPException(404, "This link has expired. Open the invoice again from your chat.")
+    return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-store"})

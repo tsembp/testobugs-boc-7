@@ -265,6 +265,17 @@ class PurchaseRepository:
             )
             return saved, True
 
+    def list_for_actor(self, owner_id: str, agent_id: str | None) -> list[StoredProposal]:
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """
+                SELECT proposal_data FROM payment_proposals
+                WHERE owner_id = ? AND (? IS NULL OR agent_id = ?) ORDER BY rowid DESC
+                """,
+                (owner_id, agent_id, agent_id),
+            ).fetchall()
+        return [StoredProposal.model_validate_json(row["proposal_data"]) for row in rows]
+
     def get_for_owner(self, proposal_id: str, owner_id: str) -> StoredProposal | None:
         return self.get_for_actor(proposal_id, owner_id, None)
 

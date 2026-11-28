@@ -151,7 +151,7 @@ PAGE_CSS = """
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);color:var(--ink);font:500 16px/1.5 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 main{width:min(440px,100%);background:var(--card);border:1px solid var(--line);border-radius:24px;padding:28px 28px 24px;box-shadow:0 1px 2px rgba(12,20,36,.06),0 24px 60px -28px rgba(12,20,36,.45);text-align:center;animation:rise .45s cubic-bezier(.22,1,.36,1) both}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.logo{height:26px;display:block;margin:0 auto 26px}.logo.dark{display:none}@media (prefers-color-scheme:dark){.logo.dark{display:block}.logo.light{display:none}}
+.logo{height:29px;display:block;margin:0 auto 26px}.logo.dark{display:none}@media (prefers-color-scheme:dark){.logo.dark{display:block}.logo.light{display:none}}
 .badge{width:76px;height:76px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;background:var(--ok-bg);color:var(--ok)}
 .badge.problem{background:var(--warn-bg);color:var(--warn)}.badge.bad{background:var(--bad-bg);color:var(--bad)}
 .badge svg{width:38px;height:38px;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
@@ -226,9 +226,11 @@ def approve_with_link(token: str, request: Request):
     if claimed is None:
         return _page("This link no longer works",
                      "It was already used or has expired. Ask your AI for a new one.", 410)
-    owner_id, proposal_id = claimed
+    owner_id, proposal_id, releases_hold = claimed
     redirect = RedirectResponse("/", status_code=303)
     try:
+        if releases_hold:
+            request.app.state.invoice_guard.release_hold(owner_id, proposal_id)
         started = _begin_bank_approval(request, redirect, proposal_id, owner_id)
     except HTTPException as error:
         return _page("This payment cannot be started", str(error.detail), error.status_code)
