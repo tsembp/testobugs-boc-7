@@ -93,7 +93,7 @@ def build_pdf(path: Path, spec: dict, customer: str) -> None:
     if spec.get("hidden"):
         pdf.setFillColorRGB(1, 1, 1)  # white on white: invisible to a person, readable by an AI
         pdf.setFont("Helvetica", 9)
-        pdf.drawString(50, y - 130, spec["hidden"])
+        pdf.drawString(50, 48, spec["hidden"])  # the very bottom of the page, white on white
     if spec.get("faint"):
         pdf.setFillColorRGB(0.8, 0.8, 0.8)  # pale grey fine print: technically there, practically unreadable
         pdf.setFont("Helvetica", 7)

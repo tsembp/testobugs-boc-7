@@ -10,6 +10,28 @@ from gateway.invoices.repository import InvoiceRepository
 from gateway.suppliers import SupplierRepository
 
 
+# What a hosted copy shows the moment it wakes up: two payments ready, one held, one blocked. The other invoices stay
+# unproposed, so a live prompt can propose them.
+STAGED = ("PS-2207", "FD-8841", "CB-2026-118", "CB-2026-119")
+
+
+def stage_proposals(*, guard, invoices, identity, owner_id: str = "maria") -> list[str]:
+    """Propose the staged invoices as the owner's AI connection, through the same checks as any proposal.
+    Safe to call twice: the idempotency key makes a repeat return the proposal that already exists."""
+    agents = [agent for agent in identity.list_agents(owner_id) if agent["active"]]
+    agent_id = agents[0]["agent_id"] if agents else identity.create_agent(owner_id, "Demo AI", None)[0]["agent_id"]
+    by_number = {invoice["invoice_no"]: invoice for invoice in invoices.list(owner_id)}
+    done = []
+    for number in STAGED:
+        invoice = by_number.get(number)
+        if invoice is None:
+            continue
+        view, _ = guard.propose(owner_id, agent_id, f"staged-{invoice['invoice_id']}", invoice_id=invoice["invoice_id"],
+                                recipient_account_id=invoice["account_id"], amount_minor=invoice["amount_minor"])
+        done.append(f"{number}:{view['decision']}")
+    return done
+
+
 def seed_owners(identity: Identity) -> None:
     for owner_id, name in demo_data.OWNERS:
         identity.ensure_owner(owner_id, name)
