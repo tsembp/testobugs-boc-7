@@ -39,11 +39,11 @@ def seed_review(state, directory: Path) -> None:
         )
         return payment
 
-    propose(invoices["PS-2207"], "clear")
+    propose(invoices["CP-2207"], "clear")
     propose(invoices["CB-2026-119"], "hidden-text")
 
     accounts = demo_data.accounts()
-    coffee = {"supplier": "Coffee Beans", "account": accounts["Coffee Beans"]}
+    coffee = {"supplier": "Cyprus Coffee Roasters", "account": accounts["Cyprus Coffee Roasters"]}
     add_demo_invoice(state, directory, {
         **coffee, "invoice_no": "CB-2026-107", "total": 120000, "items": [("Arabica blend, 80 kg", 120000)],
     })

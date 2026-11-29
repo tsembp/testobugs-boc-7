@@ -24,7 +24,7 @@ const INDIVIDUAL = {kind: 'individual', payments: [
   {...HOTEL('HOLD', [{code: 'AMOUNT_MISMATCH', message: 'The proposed amount differs from the merchant quote.'}]), proposal_id: 'hotel_held', review: {merchant_name: 'Sea View Hotel', merchant_origin: 'https://seaview-hotel.example', amount_minor: 22500, currency: 'EUR'}},
   {...HOTEL('BLOCK', [{code: 'RECIPIENT_MISMATCH', message: 'The recipient differs from the merchant quote.'}]), proposal_id: 'hotel_blocked', review: {merchant_name: 'Harbour Inn', merchant_origin: 'https://harbour-inn.example.evil.test', amount_minor: 18000, currency: 'EUR'}},
 ]};
-const MARIA_PAID = new Set(['PS-2207', 'FD-8841']);
+const MARIA_PAID = new Set(['CP-2207', 'FD-8841']);
 const paid = (patch) => (r) => { const p = r.structuredContent; Object.assign(p, patch); return r; };
 const asPaidProposals = (r) => r;
 const asPaidList = (r) => { r.structuredContent.invoices.forEach(i => { if (MARIA_PAID.has(i.invoice_no)) i.status = 'paid'; }); return r; };

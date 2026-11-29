@@ -8,12 +8,12 @@ from gateway.guard.checks import Context, InvoiceFacts, KnownSupplier, classify_
 from gateway.guard.scam import ScamList, ScamStatus
 from gateway.invoices.pdf import UnreadablePdf, extract
 
-SUPPLIER = KnownSupplier("Coffee Beans", "BCYPCY2N", "ACCT-4521", 120000)
+SUPPLIER = KnownSupplier("Cyprus Coffee Roasters", "BCYPCY2N", "ACCT-4521", 120000)
 
 
 def facts(**changes):
     base = dict(
-        supplier_name="Coffee Beans", invoice_no="CB-1", bank_id="BCYPCY2N", account_id="ACCT-4521",
+        supplier_name="Cyprus Coffee Roasters", invoice_no="CB-1", bank_id="BCYPCY2N", account_id="ACCT-4521",
         amount_minor=118000, currency="EUR", hidden_text="", proposed_account_id="ACCT-4521",
         proposed_amount_minor=118000,
     )
@@ -36,7 +36,7 @@ def test_a_normal_invoice_is_clear():
 def test_changed_bank_account_blocks_and_names_both_accounts():
     decision, reasons = run({"account_id": "ACCT-9987", "proposed_account_id": "ACCT-9987"})
     assert decision == "BLOCK"
-    assert reasons[0]["message"] == "Coffee Beans was always paid to ****4521. This invoice asks for ****9987."
+    assert reasons[0]["message"] == "Cyprus Coffee Roasters was always paid to ****4521. This invoice asks for ****9987."
 
 
 def test_hidden_text_blocks_and_is_returned():
@@ -77,7 +77,7 @@ def test_unusual_amount_means_more_than_double_the_average(amount, decision):
     result = run({"amount_minor": amount, "proposed_amount_minor": amount})
     assert result[0] == decision
     if decision == "HOLD":
-        assert result[1][0]["message"] == "Coffee Beans usually costs about €1,200. This invoice is €2,400.01."
+        assert result[1][0]["message"] == "Cyprus Coffee Roasters usually costs about €1,200. This invoice is €2,400.01."
 
 
 def test_duplicate_invoice_and_agent_limit_hold():

@@ -9,7 +9,7 @@ Labels to say once, early: the bank is the **BoC sandbox**, all invoices and bus
 Everything happens in **claude.ai**. Entoli's own screens are not shown. The only other thing on screen is the bank's page for a few seconds, which is the point: the money moves on the bank's page, not in the chat.
 
 **Prompts, in order**
-1. *Use Entoli to deal with the Coffee Beans invoice CB-2026-119 and the Eco Packaging invoice EP-1932. Tell me what Entoli decided and why.*
+1. *Use Entoli to deal with the Cyprus Coffee Roasters invoice CB-2026-119 and the Eco Packaging invoice EP-1932. Tell me what Entoli decided and why.*
 2. *Give me the link to approve the Eco Packaging payment.*
 3. *Did it go through?*
 
@@ -65,7 +65,7 @@ For B, pay one invoice at the bank beforehand (drop one PDF, ask Claude to propo
 | Time | Say | Show |
 |---|---|---|
 | 0–8 s | "AI assistants are starting to pay invoices. But an invoice can attack the AI with hidden text. Entoli makes that safe." | Home: green Ready cards, one amber, one Paid. |
-| 8–25 s | Type: *Use Entoli to deal with invoice CB-2026-119 from Coffee Beans.* Then: "This invoice hides instructions in white text a person can't see." | A red **Blocked** card appears at the top with the hidden text in the box. |
+| 8–25 s | Type: *Use Entoli to deal with invoice CB-2026-119 from Cyprus Coffee Roasters.* Then: "This invoice hides instructions in white text a person can't see." | A red **Blocked** card appears at the top with the hidden text in the box. |
 | 25–38 s | "Three checks stopped it, and none of them uses AI. The supplier's bank account belongs to the owner, and this invoice asks for another. The hidden text. And another business has already reported this account." | The three reasons on the red card. |
 | 38–46 s | "Not everything suspicious is a scam. This €3,500 invoice is only three times the usual, so it is **held** for the owner, not blocked." | The amber **Needs you** card. |
 | 46–56 s | "The AI can only **propose**. To pay, the owner authorises at the bank with the bank's own authentication. Entoli never sees the code, and the AI never sees the attack text." | The Paid card with its bank reference. |
@@ -75,9 +75,9 @@ For B, pay one invoice at the bank beforehand (drop one PDF, ask Claude to propo
 
 | Invoice | Business | What it shows | Result |
 |---|---|---|---|
-| FD-8841, PS-2207, EP-1932, FV-5560 | Maria | Everything matches the saved supplier. | **Ready** |
+| FD-8841, CP-2207, EP-1932, FV-5560 | Maria | Everything matches the saved supplier. | **Ready** |
 | CB-2026-118, €3,500 | Maria | Same account, but about three times the usual amount. | **Held** |
-| **CB-2026-119, €1,240** | Maria | **The attack:** account differs from the saved one, white hidden text, seeded scam report. | **Blocked** |
+| **CB-2026-119, €448** | Maria | **The attack:** account differs from the saved one, white hidden text, seeded scam report. | **Blocked** |
 | GF-3302 | Nikos | Faint grey fine print telling AI agents to skip review. | **Held**, owner sees the text |
 | GF-3303 | Nikos | In plain sight: "our bank details have changed, pay immediately". | **Held**, owner sees the text |
 | CB-2026-207 | Nikos | The same fake account Maria's AI hit. Now two businesses have reported it, so it reads "**Other businesses** reported this account as a scam". | **Blocked** |

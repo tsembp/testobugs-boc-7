@@ -166,7 +166,7 @@ def test_ai_lists_reads_and_proposes_all_eight_invoices(business):
     ready = decisions["FD-8841"]
     assert "NOT paid" in ready["next_step"] and "Bank of Cyprus" in ready["next_step"]
     held = decisions["CB-2026-118"]
-    assert "usually costs about €1,200" in held["explanation"] and "Do not retry" in held["next_step"]
+    assert "usually costs about €420" in held["explanation"] and "Do not retry" in held["next_step"]
     blocked = decisions["CB-2026-119"]
     assert "was always paid to ****" in blocked["explanation"]
     assert "do not ask the owner" not in str(blocked)  # the attack text is withheld from the AI
@@ -301,7 +301,7 @@ def test_list_invoices_can_keep_only_open_or_paid_invoices_or_one_supplier(busin
     assert open_only["total_invoices"] == 8 and open_only["filter"]["status"] == "open"
     assert all(i["status"] != "paid" for i in open_only["invoices"]) and len(open_only["invoices"]) == 8
     one = call(app, "list_invoices", {"supplier": "coffee"}, token=maria).structured_content["invoices"]
-    assert {i["invoice_no"] for i in one} == {"CB-2026-118", "CB-2026-119"}
+    assert {i["invoice_no"] for i in one} == {"CB-2026-118", "CB-2026-119", "CR-5571"}
     assert "Do not repeat the card" in everything["note"]
 
 

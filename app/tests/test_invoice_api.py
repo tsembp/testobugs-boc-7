@@ -83,7 +83,7 @@ def world(tmp_path):
     return World(tmp_path)
 
 
-MARIA_INVOICES = ["FD-8841", "PS-2207", "EP-1932", "FV-5560", "CB-2026-118", "CB-2026-119", "FV-5571"]
+MARIA_INVOICES = ["FD-8841", "CP-2207", "EP-1932", "FV-5560", "CB-2026-118", "CB-2026-119", "CR-5571"]
 
 
 def test_marias_seven_invoices_give_four_ready_one_needs_you_two_blocked(world):
@@ -93,7 +93,7 @@ def test_marias_seven_invoices_give_four_ready_one_needs_you_two_blocked(world):
     body = {no: r.json() for no, r in results.items()}
     assert [body[no]["decision"] for no in MARIA_INVOICES[:4]] == ["CLEAR"] * 4
     assert body["CB-2026-118"]["decision"] == "HOLD"
-    assert body["CB-2026-118"]["reasons"][0]["message"] == "Coffee Beans usually costs about €1,200. This invoice is €3,500."
+    assert body["CB-2026-118"]["reasons"][0]["message"] == "Cyprus Coffee Roasters usually costs about €420. This invoice is €3,500."
     fake = body["CB-2026-119"]
     assert fake["decision"] == "BLOCK"
     assert [r["code"] for r in fake["reasons"]] == ["HIDDEN_INSTRUCTIONS", "BANK_ACCOUNT_CHANGED", "SCAM_REPORTED"]  # the attack first
@@ -254,7 +254,7 @@ def test_owner_preview_pinpoints_hidden_text_and_account_with_supplier_history(w
     }).json()
     assert payload["page_count"] == 1
     assert payload["payment"]["state"] == "blocked"
-    assert payload["supplier"]["avg_amount_minor"] == 120000
+    assert payload["supplier"]["avg_amount_minor"] == 42000
     assert payload["history"][0]["invoice_no"] == "CB-2026-118"
     visible = {item["kind"]: item for item in payload["findings"]}
     assert {"hidden", "account"} <= visible.keys()
@@ -512,9 +512,9 @@ def test_upload_reads_the_pdf_and_hidden_text_comes_from_the_server_not_the_clie
     extracted = world.client.post("/v1/invoices/extract", headers={**MARIA, "Content-Type": "application/pdf"},
                                   content=data).json()
     assert extracted["has_hidden_text"] and extracted["prefill"]["invoice_no"] == "CB-2026-119"
-    assert extracted["prefill"]["supplier_id"]  # matched to Maria's Coffee Beans by name
+    assert extracted["prefill"]["supplier_id"]  # matched to Maria's Cyprus Coffee Roasters by name
     saved = world.client.post("/v1/invoices", headers=MARIA, json={
-        "upload_id": extracted["upload_id"], "supplier_name": "Coffee Beans", "invoice_no": "UPLOADED-1",
+        "upload_id": extracted["upload_id"], "supplier_name": "Cyprus Coffee Roasters", "invoice_no": "UPLOADED-1",
         "bank_id": "BCYPCY2N", "account_id": extracted["prefill"]["account_id"], "amount_minor": 124000})
     assert saved.status_code == 201 and "do not ask the owner" in saved.json()["hidden_text"]
     assert world.client.get(f"/v1/invoices/{saved.json()['invoice_id']}/pdf", headers=MARIA).status_code == 200
@@ -871,12 +871,12 @@ def test_staging_at_startup_gives_two_ready_one_held_one_blocked_and_is_safe_to_
     blocked = next(p for p in listed["payments"] if p["state"] == "blocked")
     # The staged AI obeyed the hidden instruction: the attack and the obeying come first, then the history.
     assert [r["code"] for r in blocked["reasons"]] == ["HIDDEN_INSTRUCTIONS", "DOESNT_MATCH_INVOICE", "UNUSUAL_AMOUNT"]
-    assert blocked["review"]["invoice_no"] == "FV-5571" and blocked["review"]["amount_minor"] == 40200
-    assert "followed it: it proposed €5,000 instead of €402" in blocked["reasons"][0]["message"]
-    assert "usually costs about €400. The AI wants to pay €5,000" in blocked["reasons"][2]["message"]
+    assert blocked["review"]["invoice_no"] == "CR-5571" and blocked["review"]["amount_minor"] == 42000
+    assert "followed it: it proposed €5,000 instead of €420" in blocked["reasons"][0]["message"]
+    assert "usually costs about €420. The AI wants to pay €5,000" in blocked["reasons"][2]["message"]
     assert len({p["review"]["supplier_name"] for p in listed["payments"]}) == 4  # four different suppliers
     held = next(p for p in listed["payments"] if p["state"] == "needs_you")  # a payee Maria has never paid
-    assert held["review"]["supplier_name"] == "Olive Grove Trading"
+    assert held["review"]["supplier_name"] == "Aphrodite Bakehouse"
     assert [r["code"] for r in held["reasons"]] == ["NEW_SUPPLIER"]
     assert create_app(db_path=tmp_path / "off.sqlite3", owner_tokens=TOKENS, seed_demo=True, flag_secret=b"s"
                       ).state.invoice_guard.list_for("maria", None)["payments"] == []  # off unless asked
@@ -922,7 +922,7 @@ def test_closing_the_bank_window_does_not_strand_the_payment(world):
 
 def test_a_payment_to_a_new_payee_is_held_then_released_by_the_owner_and_goes_to_the_bank(world):
     ai, _ = world.agent()
-    held, link = make_link(world, ai, "OG-1001")
+    held, link = make_link(world, ai, "AB-1001")
     assert held["decision"] == "HOLD" and [r["code"] for r in held["reasons"]] == ["NEW_SUPPLIER"]
     assert "not on your supplier list" in held["reasons"][0]["message"]
     assert world.view(MARIA, held["proposal_id"])["state"] == "needs_you"
