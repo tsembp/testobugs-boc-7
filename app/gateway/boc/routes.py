@@ -255,7 +255,7 @@ def bank_done(proposal_id: str, request: Request):
     if status == "COMPLETED":
         return bank_page("ok", "Payment completed", "Your payment has been sent.", status="Completed",
                          details=_paid_details(request, proposal_id, browser), reference=result.get("bank_reference"),
-                         closing="Back in Claude, the payment card updates by itself.")
+                         closing="Back in your AI chat, the payment card updates by itself.")
     if status in ("INITIATING", "AWAITING_BANK_APPROVAL", "EXECUTING"):
         return bank_page("wait", "Processing your payment", "Please wait. This page refreshes by itself.",
                          status="Processing", refresh=True)

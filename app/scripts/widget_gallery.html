@@ -10,6 +10,8 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--w,420px),1
 section h3{margin:0 0 2px;font-size:13px}section p{margin:0 0 8px;color:var(--mute);font-size:12px}
 iframe{width:var(--fw,100%);max-width:100%;border:0;display:block;background:transparent;color-scheme:normal}
 .log{margin-top:6px;color:#6fcf97;font:11px ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}
+body.single header, body.single section h3, body.single section p, body.single .log { display: none; }
+body.single main { padding: 16px; display: block; }
 </style>
 <header><b>Entoli widgets</b>
  <span>Theme</span><button data-theme-btn=dark aria-pressed=true>Dark</button><button data-theme-btn=light aria-pressed=false>Light</button>
@@ -31,7 +33,7 @@ const asPaidList = (r) => { r.structuredContent.invoices.forEach(i => { if (MARI
 const onlyOpen = (r) => { asPaidList(r); const s = r.structuredContent; s.total_invoices = s.invoices.length; s.invoices = s.invoices.filter(i => i.status !== 'paid'); s.filter = {status: 'open', supplier: null}; return r; };
 const BANK = 'db9af778-ee3e-4f3d-8e17-eee8854ac867';
 const P = (inv, acct, amt) => ({tool: 'propose_payment', args: {invoice_id: inv, recipient_account_id: acct, amount_minor: amt}});
-const READY = P('inv_demo_maria_pastry', 'SANDBOX-SUPPLIER-4543', 58000), HOLD = P('inv_demo_maria_olive', 'SANDBOX-SUPPLIER-4587', 46000), BLOCK = P('inv_demo_maria_produce_trick', 'SANDBOX-SUPPLIER-4565', 500000);  // the staged AI obeyed the hidden instruction
+const READY = P('inv_demo_maria_packaging_ready', 'SANDBOX-SUPPLIER-4543', 18640), HOLD = P('inv_demo_maria_bakehouse', 'SANDBOX-SUPPLIER-4587', 46000), BLOCK = P('inv_demo_maria_coffee_trick', 'SANDBOX-SUPPLIER-4521', 500000);  // the staged AI obeyed the hidden instruction
 const SCENES = [
  {t: 'Ready to approve', d: 'Clear payment. Tick the box, then Approve.', ...READY},
  {t: 'Cancel, asking first', d: 'The confirmation after tapping Cancel.', ...READY, acts: ['ask', 'wait']},
@@ -43,8 +45,8 @@ const SCENES = [
  {t: 'Paid', ...READY, patch: paid({state: 'paid', payment_status: 'COMPLETED', bank_reference: BANK, reasons: []})},
  {t: 'Cancelled at the bank', d: 'Closed or cancelled at the bank: a way back.', ...READY, patch: paid({state: 'failed', payment_status: 'FAILED', failure_code: 'APPROVAL_CANCELLED', reasons: []})},
  {t: 'Not paid', ...READY, patch: paid({state: 'failed', payment_status: 'FAILED', reasons: []})},
- {t: 'Invoice opened, then Annotated', d: 'Opens on the plain page; the switch reveals the hidden text.', ...BLOCK, acts: ['view', 'annot', 'wait', 'wait']},
- {t: 'Invoice opened (default: Original)', d: 'Looks fine, until you switch.', ...BLOCK, acts: ['view', 'wait']},
+ {t: 'Invoice opened, then Annotated', d: 'Opens on the plain page; the switch reveals the hidden text.', ...BLOCK, acts: ['view', 'annot', 'wait', 'wait', 'wait', 'wait']},
+ {t: 'Invoice opened (default: Original)', d: 'Looks fine, until you switch.', ...BLOCK, acts: ['view', 'wait', 'wait', 'wait', 'wait']},
  {t: 'Business payment proposals', d: 'Every row is a proposal with a verdict. Tap a row.', tool: 'list_payments', args: {}},
  {t: 'Individual payment proposals', d: 'What an individual sees instead. Made-up data; Approve for purchases is not built yet.', tool: 'list_payments', args: {}, patch: () => ({structuredContent: INDIVIDUAL})},
  {t: 'Individual: held (tapped)', d: 'No Approve: the agent has to bring a corrected quote.', tool: 'list_payments', args: {}, patch: () => ({structuredContent: INDIVIDUAL}), acts: ['second']},
@@ -99,6 +101,8 @@ function mount(scene, frame, log) {
     }
   };
   addEventListener('message', onMsg);
+  // The widget reports its height when it changes, but a page image that arrives later can leave the frame short: measure it.
+  setInterval(() => { try { const h = frame.contentDocument.documentElement.scrollHeight; if (h > 0) frame.style.height = h + 'px'; } catch {} }, 400);
   fetch('/widget.html').then(r => r.text()).then(h => { frame.srcdoc = h; });
 }
 
@@ -107,7 +111,9 @@ function render() {
   grid.style.setProperty('--w', width === 'phone' ? '390px' : '680px');
   grid.style.setProperty('--fw', width === 'phone' ? '390px' : '680px');
   grid.replaceChildren();
-  for (const scene of SCENES) {
+  const only = q.get('scene');  // ?scene=<title> shows that one scene, for screenshots
+  document.body.classList.toggle('single', only !== null);
+  for (const scene of SCENES.filter((s) => only === null || s.t === only)) {
     const s = document.createElement('section'), f = document.createElement('iframe'), log = document.createElement('div');
     log.className = 'log';
     s.innerHTML = `<h3>${scene.t}</h3><p>${scene.d || ''}</p>`; s.append(f, log); grid.append(s);

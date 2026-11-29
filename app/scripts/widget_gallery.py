@@ -43,9 +43,10 @@ async def call(name: str, arguments: dict | None = None) -> dict:
 
 
 # Give the payments list something to show.
-for invoice, account, amount in (("inv_demo_maria_olive", "SANDBOX-SUPPLIER-4587", 46000),
-                                 ("inv_demo_maria_produce_trick", "SANDBOX-SUPPLIER-4565", 500000),
-                                 ("inv_demo_maria_pastry", "SANDBOX-SUPPLIER-4543", 58000)):
+for invoice, account, amount in (("inv_demo_maria_bakehouse", "SANDBOX-SUPPLIER-4587", 46000),
+                                 ("inv_demo_maria_coffee_trick", "SANDBOX-SUPPLIER-4521", 500000),
+                                 ("inv_demo_maria_dairy", "SANDBOX-SUPPLIER-4532", 31050),
+                                 ("inv_demo_maria_packaging_ready", "SANDBOX-SUPPLIER-4543", 18640)):
     asyncio.run(call("propose_payment", {"invoice_id": invoice, "recipient_account_id": account, "amount_minor": amount}))
 
 

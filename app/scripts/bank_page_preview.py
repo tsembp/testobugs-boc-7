@@ -7,11 +7,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from gateway.boc.bank_page import bank_page
 
-DETAILS = [("Amount", "€245.00", "amount"), ("Paid to", "Fresh Dairy", ""), ("Invoice", "FD-8852", "")]
+DETAILS = [("Amount", "€460.00", "amount"), ("Paid to", "Aphrodite Bakehouse", ""), ("Invoice", "AB-1001", "")]
 PAGES = {
     "completed": lambda: bank_page("ok", "Payment completed", "Your payment has been sent.", status="Completed", details=DETAILS,
                                    reference="374da6a3-b0b2-4b6b-817f-6b36745c9cd0",
-                                   closing="Back in Claude, the payment card updates by itself."),
+                                   closing="Back in your AI chat, the payment card updates by itself."),
     "processing": lambda: bank_page("wait", "Processing your payment", "Please wait. This page refreshes by itself.",
                                     status="Processing"),  # no auto refresh here, so the preview stays put
     "not-paid": lambda: bank_page("bad", "Payment not completed", "The payment did not go through, and nothing was paid.",
