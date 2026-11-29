@@ -860,21 +860,21 @@ def test_opening_a_link_without_a_configured_bank_says_so(tmp_path):
     assert page.status_code == 503 and "not configured" in page.text
 
 
-def test_staging_at_startup_gives_two_ready_one_held_one_blocked_and_is_safe_to_repeat(tmp_path):
+def test_staging_at_startup_gives_one_ready_one_held_one_blocked_and_is_safe_to_repeat(tmp_path):
     db = tmp_path / "stage.sqlite3"
     first = create_app(db_path=db, owner_tokens=TOKENS, seed_demo=True, stage_demo=True, flag_secret=b"s")
     again = create_app(db_path=db, owner_tokens=TOKENS, seed_demo=True, stage_demo=True, flag_secret=b"s")  # a restart
     for app in (first, again):
         listed = app.state.invoice_guard.list_for("maria", None)
-        assert listed["summary"]["ready"] == 2 and listed["summary"]["needs_you"] == 1 and listed["summary"]["blocked"] == 1
-        assert len(listed["payments"]) == 4  # a restart does not stack a second set
+        assert listed["summary"]["ready"] == 1 and listed["summary"]["needs_you"] == 1 and listed["summary"]["blocked"] == 1
+        assert len(listed["payments"]) == 3  # a restart does not stack a second set
     blocked = next(p for p in listed["payments"] if p["state"] == "blocked")
     # The staged AI obeyed the hidden instruction: the attack and the obeying come first, then the history.
     assert [r["code"] for r in blocked["reasons"]] == ["HIDDEN_INSTRUCTIONS", "DOESNT_MATCH_INVOICE", "UNUSUAL_AMOUNT"]
     assert blocked["review"]["invoice_no"] == "CR-5571" and blocked["review"]["amount_minor"] == 42000
     assert "followed it: it proposed €5,000 instead of €420" in blocked["reasons"][0]["message"]
     assert "usually costs about €420. The AI wants to pay €5,000" in blocked["reasons"][2]["message"]
-    assert len({p["review"]["supplier_name"] for p in listed["payments"]}) == 4  # four different suppliers
+    assert len({p["review"]["supplier_name"] for p in listed["payments"]}) == 3  # three different suppliers
     held = next(p for p in listed["payments"] if p["state"] == "needs_you")  # a payee Maria has never paid
     assert held["review"]["supplier_name"] == "Aphrodite Bakehouse"
     assert [r["code"] for r in held["reasons"]] == ["NEW_SUPPLIER"]

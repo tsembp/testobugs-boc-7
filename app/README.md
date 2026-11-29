@@ -31,7 +31,7 @@ Open **http://localhost:8000** (not 127.0.0.1: the bank returns to `localhost`).
 | `ENTOLI_PUBLIC_URL` | Public address shown in the connector panel. `scripts/share.sh` sets it. |
 | `ENTOLI_PROVISIONED_AGENTS` | JSON `{"eag_...": "<owner_id>"}`: fixed connector tokens that survive restarts (hosted copies). |
 | `ENTOLI_OWNER_URL` | Where the owner's browser reaches Entoli; approval links point here. Default `http://localhost:8000`. |
-| `ENTOLI_STAGE_DEMO` | `1` proposes four of Maria's seeded invoices at startup (two Ready, one on hold, one blocked), so a hosted copy that wakes up empty still has a demo. Needs `ENTOLI_SEED_DEMO`. |
+| `ENTOLI_STAGE_DEMO` | `1` proposes three of Maria's seeded invoices at startup (one Ready, one on hold, one blocked), so a hosted copy that wakes up empty still has a demo. Needs `ENTOLI_SEED_DEMO`. |
 | `ENTOLI_ALLOW_REMOTE_UI` | `1` lets non-localhost hosts reach the owner screens and REST API (real deployment only). |
 
 Generate the demo PDFs alone with `python -m scripts.make_demo_invoices [folder]`.
